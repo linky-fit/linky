@@ -28,6 +28,7 @@ import {
   getProfilePictureUrl,
   loadCachedProfile,
   loadCachedStatus,
+  type CachedProfile,
   saveCachedProfile,
   saveCachedStatus,
   type AvatarCache,
@@ -46,29 +47,34 @@ const decodeNpubToPubkey = (npub: string): Pubkey | null => {
 const encodePubkeyToNpub = (pubkey: Pubkey): string => encodeNpub(pubkey);
 
 /**
- * Whether `fact` should replace the cached profile. An equal timestamp is the
- * same event, so it replaces only a cache that decoded it differently, e.g.
+ * Whether `next` should replace the profile already held. An equal timestamp
+ * is the same event, so it replaces only one that decoded differently, e.g.
  * before unmodeled fields were kept.
  */
-const supersedesCache = (
-  cached: { metadata: ProfileMetadata; updatedAt: number },
-  fact: ProfileUpdated,
-): boolean =>
-  fact.updatedAt > cached.updatedAt ||
-  (fact.updatedAt === cached.updatedAt &&
-    JSON.stringify(fact.metadata) !== JSON.stringify(cached.metadata));
+const supersedes = (held: CachedProfile, next: CachedProfile): boolean =>
+  next.updatedAt > held.updatedAt ||
+  (next.updatedAt === held.updatedAt &&
+    JSON.stringify(next.metadata) !== JSON.stringify(held.metadata));
+
+/** Caches `profile` unless a newer one is cached already; returns the newest. */
+export const cacheNewestProfile = (
+  kv: KeyValueStorage,
+  npub: string,
+  { metadata, updatedAt }: CachedProfile,
+): CachedProfile => {
+  const cached = loadCachedProfile(kv, npub);
+  const next = { metadata, updatedAt };
+  if (cached && !supersedes(cached, next)) return cached;
+  saveCachedProfile(kv, npub, metadata, updatedAt);
+  return next;
+};
 
 const cacheFetchedProfile = (
   kv: KeyValueStorage,
   npub: string,
   profile: ProfileUpdated | null,
-): ProfileMetadata | null => {
-  if (!profile) return null;
-  const cached = loadCachedProfile(kv, npub);
-  if (cached && !supersedesCache(cached, profile)) return cached.metadata;
-  saveCachedProfile(kv, npub, profile.metadata, profile.updatedAt);
-  return profile.metadata;
-};
+): ProfileMetadata | null =>
+  profile && cacheNewestProfile(kv, npub, profile).metadata;
 
 /**
  * One-shot profile fetch for pubkeys that are not (yet) watched: contact
@@ -141,6 +147,12 @@ interface ProfileSyncContext {
   setNostrPictureByNpub: SetByNpub<string>;
   setNostrStatusByNpub: SetByNpub<string>;
 }
+
+/**
+ * The profile the contact rows last followed, per npub. A one-shot fetch can
+ * put a newer one in the cache without touching them.
+ */
+type FollowedProfiles = Map<string, CachedProfile>;
 
 const isContactFormRoute = (routeKind: string): boolean =>
   routeKind === "contactEdit" || routeKind === "contactNew";
@@ -219,19 +231,17 @@ const applyProfileUpdated = (
   npub: string,
   fact: ProfileUpdated,
   ctx: ProfileSyncContext,
+  followed: FollowedProfiles,
 ): void => {
-  const cached = loadCachedProfile(ctx.kv, npub);
-  if (cached && !supersedesCache(cached, fact)) {
-    // A one-shot fetch may have cached this fact before a new contact's row existed.
-    syncContactsFromProfile(npub, cached.metadata, cached.metadata, ctx);
-    return;
-  }
-  saveCachedProfile(ctx.kv, npub, fact.metadata, fact.updatedAt);
+  const previous = followed.get(npub);
+  const newest = cacheNewestProfile(ctx.kv, npub, fact);
+  // An open contact form holds the rows back; closing it compares them with what they followed.
+  if (!isContactFormRoute(ctx.routeKind)) followed.set(npub, newest);
 
-  ctx.setNostrMetadataByNpub((prev) => ({ ...prev, [npub]: fact.metadata }));
+  ctx.setNostrMetadataByNpub((prev) => ({ ...prev, [npub]: newest.metadata }));
 
-  const previousUrl = getProfilePictureUrl(cached?.metadata);
-  const url = getProfilePictureUrl(fact.metadata);
+  const previousUrl = getProfilePictureUrl(previous?.metadata);
+  const url = getProfilePictureUrl(newest.metadata);
   if (url === null) {
     void ctx.avatarCache?.delete(npub);
     ctx.setNostrPictureByNpub((prev) => ({ ...prev, [npub]: null }));
@@ -246,7 +256,7 @@ const applyProfileUpdated = (
     });
   }
 
-  syncContactsFromProfile(npub, fact.metadata, cached?.metadata, ctx);
+  syncContactsFromProfile(npub, newest.metadata, previous?.metadata, ctx);
 };
 
 const applyStatusUpdated = (
@@ -263,13 +273,15 @@ const applyStatusUpdated = (
   }));
 };
 
-export const applyProfileWatchEvent = (
+const applyProfileWatchEvent = (
   event: ProfileWatchEvent,
   ctx: ProfileSyncContext,
+  followed: FollowedProfiles,
 ): void => {
   const npub = encodePubkeyToNpub(event.pubkey);
   if (!npub) return;
-  if (event._tag === "ProfileUpdated") applyProfileUpdated(npub, event, ctx);
+  if (event._tag === "ProfileUpdated")
+    applyProfileUpdated(npub, event, ctx, followed);
   else applyStatusUpdated(npub, event, ctx);
 };
 
@@ -327,6 +339,7 @@ export const useLinkstrProfileSync = ({
   );
 
   const npubByPubkeyRef = React.useRef(new Map<Pubkey, string>());
+  const followedRef = React.useRef<FollowedProfiles>(new Map());
   React.useEffect(() => {
     if (!enabled) return;
     const pubkeys: Pubkey[] = [];
@@ -337,11 +350,15 @@ export const useLinkstrProfileSync = ({
         pubkeys.push(pubkey);
         byPubkey.set(pubkey, npub);
       }
+      const cached = followedRef.current.has(npub)
+        ? null
+        : loadCachedProfile(kv, npub);
+      if (cached) followedRef.current.set(npub, cached);
     }
     npubByPubkeyRef.current = byPubkey;
     setWatchedProfiles(pubkeys);
     return () => setWatchedProfiles([]);
-  }, [enabled, setWatchedProfiles, watchedNpubs]);
+  }, [enabled, kv, setWatchedProfiles, watchedNpubs]);
 
   const contextRef = React.useRef(context);
   React.useEffect(() => {
@@ -353,11 +370,11 @@ export const useLinkstrProfileSync = ({
     // One handler object per session: swapping the handler reopens the relay
     // subscriptions, so per-render context is reached through a ref.
     setProfileWatchHandler({
-      onEvent: (event) => applyProfileWatchEvent(event, contextRef.current),
+      onEvent: (event) =>
+        applyProfileWatchEvent(event, contextRef.current, followedRef.current),
       knownUpdatedAt: (pubkey, kind) => {
         const npub = npubByPubkeyRef.current.get(pubkey) ?? encodeNpub(pubkey);
-        if (kind === 0)
-          return loadCachedProfile(contextRef.current.kv, npub)?.updatedAt;
+        if (kind === 0) return followedRef.current.get(npub)?.updatedAt;
         if (kind === 30315)
           return loadCachedStatus(contextRef.current.kv, npub)?.updatedAt;
         return undefined;
@@ -392,10 +409,11 @@ export const useLinkstrProfileSync = ({
       syncContactsFromProfile(
         npub,
         cachedProfile.metadata,
-        cachedProfile.metadata,
+        followedRef.current.get(npub)?.metadata ?? cachedProfile.metadata,
         contextRef.current,
         matching,
       );
+      followedRef.current.set(npub, cachedProfile);
     }
   }, [contactFormOpen, kv, watchedNpubs]);
 
