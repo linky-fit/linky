@@ -1,6 +1,7 @@
 import {
-  applyEmojiShortcode,
   getEmojiShortcodeQuery,
+  getEmoticonMatch,
+  replaceWithEmoji,
   searchEmojis,
 } from "@linky-fit/linky-core/lib/emojiSearch";
 import { useEmojiSearchIndex } from "@linky-fit/linky-core/react/messages/useEmojiSearchIndex";
@@ -17,18 +18,21 @@ export function useComposerText(
 ) {
   const { lang, t } = useTranslation();
   const [caret, setCaret] = useState(draft.length);
-  const emojiShortcode = useMemo(
-    () => getEmojiShortcodeQuery(draft, caret),
+  const emoticon = useMemo(
+    () => getEmoticonMatch(draft, caret),
     [caret, draft],
   );
-  const emojiIndex = useEmojiSearchIndex(emojiShortcode !== null, lang);
-  const emojiSuggestions = useMemo(
-    () =>
-      emojiShortcode && emojiIndex
-        ? searchEmojis(emojiIndex, emojiShortcode.query, EMOJI_SUGGESTION_LIMIT)
-        : [],
-    [emojiIndex, emojiShortcode],
+  const emojiShortcode = useMemo(
+    () => (emoticon ? null : getEmojiShortcodeQuery(draft, caret)),
+    [caret, draft, emoticon],
   );
+  const emojiIndex = useEmojiSearchIndex(emojiShortcode !== null, lang);
+  const emojiSuggestions = useMemo(() => {
+    if (emoticon) return [emoticon.emoji];
+    return emojiShortcode && emojiIndex
+      ? searchEmojis(emojiIndex, emojiShortcode.query, EMOJI_SUGGESTION_LIMIT)
+      : [];
+  }, [emojiIndex, emojiShortcode, emoticon]);
 
   const replace = (next: { caret: number; value: string }) => {
     setDraft(next.value);
@@ -36,8 +40,8 @@ export function useComposerText(
     inputRef.current?.focus();
   };
   const selectEmoji = (emoji: string) => {
-    if (emojiShortcode)
-      replace(applyEmojiShortcode(draft, emojiShortcode, emoji));
+    const range = emoticon ?? emojiShortcode;
+    if (range) replace(replaceWithEmoji(draft, range, emoji));
   };
 
   const emojiPicker =

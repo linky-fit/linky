@@ -83,7 +83,7 @@ export interface ChatComposerProps {
 /**
  * The message being written: a plain text field, so a mention or a token
  * is its text, shown as pills in a line above the field; suggestions for
- * `@` mentions and `:` emoji shortcodes at the caret; the reply or edit in
+ * `@` mentions and `:` emoji shortcodes or emoticons at the caret; the reply or edit in
  * progress; and paying or requesting while nothing is typed.
  */
 export function ChatComposer({
