@@ -149,8 +149,8 @@ interface ProfileSyncContext {
 }
 
 /**
- * The profile the contact rows and UI maps last followed, per npub. A one-shot
- * fetch can put a newer one in the cache without touching either.
+ * The profile the contact rows last followed, per npub. A one-shot fetch can
+ * put a newer one in the cache without touching them.
  */
 type FollowedProfiles = Map<string, CachedProfile>;
 
@@ -235,11 +235,8 @@ const applyProfileUpdated = (
 ): void => {
   const previous = followed.get(npub);
   const newest = cacheNewestProfile(ctx.kv, npub, fact);
-  if (previous && !supersedes(previous, newest)) {
-    syncContactsFromProfile(npub, newest.metadata, newest.metadata, ctx);
-    return;
-  }
-  followed.set(npub, newest);
+  // An open contact form holds the rows back; closing it compares them with what they followed.
+  if (!isContactFormRoute(ctx.routeKind)) followed.set(npub, newest);
 
   ctx.setNostrMetadataByNpub((prev) => ({ ...prev, [npub]: newest.metadata }));
 
@@ -412,7 +409,7 @@ export const useLinkstrProfileSync = ({
       syncContactsFromProfile(
         npub,
         cachedProfile.metadata,
-        cachedProfile.metadata,
+        followedRef.current.get(npub)?.metadata ?? cachedProfile.metadata,
         contextRef.current,
         matching,
       );
