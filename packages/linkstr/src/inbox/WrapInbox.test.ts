@@ -417,11 +417,10 @@ describe("WrapInbox backfill", () => {
 
   it("reaches every stored wrap when an older-dated one is published into an open page", async () => {
     const fakeA = new FakeRelay();
-    const [published, ...stored] = ["👍", "🔥", "🎉", "👀", "🙏"]
+    const [published, ...held] = ["👍", "🔥", "🎉", "👀", "🙏"]
       .map((emoji) => reactionWrap(emoji))
       .sort((a, b) => a.created_at - b.created_at);
     if (published === undefined) throw new Error("no wrap");
-    const held = [...stored];
     const fetch: NostrTransportService["fetch"] = (_, { until = Infinity }) =>
       Effect.sync(() => {
         const page = held

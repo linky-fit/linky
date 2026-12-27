@@ -422,7 +422,8 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 if (times.length === 0) break;
                 const oldest = Math.min(...times);
                 if (until !== null && oldest >= until) {
-                  if (stored.length === largestPage) {
+                  // The whole page: a published wrap may have taken a stored one's place.
+                  if (page.length >= largestPage) {
                     if (limit === BACKFILL_PAGE_LIMIT) {
                       limit *= 2;
                       continue;
