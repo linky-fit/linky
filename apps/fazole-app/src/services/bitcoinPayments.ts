@@ -100,14 +100,18 @@ export const createBitcoinPayments = ({
   // Settling one leg reads what the other one wrote.
   const settling = exclusive();
 
-  const paymentWithQuote = async (quoteId: string) =>
+  /** Mints pick their quote ids themselves, so one names a payment only together with its mint. */
+  const paymentWithQuote = async ({
+    mint,
+    quoteId,
+  }: Pick<TopupQuote, "mint" | "quoteId">) =>
     (await ledger.records()).payments.find(
-      (payment) => payment.bitcoin?.quoteId === quoteId,
+      ({ bitcoin }) => bitcoin?.quoteId === quoteId && bitcoin.mintUrl === mint,
     ) ?? null;
 
   /** Pays the quote's payment, or records the minted sats when another leg paid it first or no payment asks for them. */
   const recordMinted = async (minted: TopupReceipt) => {
-    const payment = await paymentWithQuote(minted.quoteId);
+    const payment = await paymentWithQuote(minted);
     if (payment && (await ledger.completePayment(payment, "lightning"))) return;
     // This quote paid it in an earlier session.
     if (payment?.status === "paid" && payment.method === "lightning") return;
@@ -139,7 +143,7 @@ export const createBitcoinPayments = ({
     switch (outcome.failure._tag) {
       case "QuoteExpired":
         await settling(async () => {
-          const payment = await paymentWithQuote(quote.quoteId);
+          const payment = await paymentWithQuote(quote);
           if (payment?.status === "pending") {
             await ledger.clearLightningQuote(payment);
           }
