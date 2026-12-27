@@ -676,7 +676,8 @@ export const createWithdrawals = ({
       const withdrawal = withdrawals.find(
         (candidate) =>
           candidate.status === "pending" &&
-          candidate.quoteId === result.quoteId,
+          candidate.quoteId === result.quoteId &&
+          candidate.mintUrl === result.mint,
       );
       if (withdrawal === undefined) continue;
       if (result.status === "paid") {

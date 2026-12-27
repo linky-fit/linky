@@ -223,6 +223,46 @@ describe("BitcoinPayments.request", () => {
   });
 });
 
+const topupReceipt = new TopupReceipt({
+  operationId: OperationId.make("topup-1"),
+  tokenText: Schema.decodeUnknownSync(TopupReceipt.fields.tokenText)(
+    tokenOf(1_000),
+  ),
+  mint: MintUrl.make(mint),
+  amount: Amount.make(1_000),
+  quoteId: QuoteId.make("quote-1"),
+});
+
+describe("a minted quote", () => {
+  it("pays only the payment it was created for when another mint uses the same quote id", async () => {
+    const shop = setup();
+    const { ledger } = shop;
+    await ledger.createPayment(CzkAmount.make(2_500));
+    await ledger.createPayment(CzkAmount.make(2_500));
+    // The first in ledger order is the one a match by quote id alone finds.
+    const [other, own] = (await ledger.records()).payments;
+    if (!other || !own) throw new Error("no payments");
+    await ledger.attachBitcoinLeg(other, {
+      sats: Sats.make(1_000),
+      czkPerBtc: 2_500_000,
+      mintUrl: "https://other-mint.test",
+      quoteId: "quote-1",
+      invoice: "lnbc1fake",
+      paymentRequest: "creqA",
+    });
+    const wallet = walletWithTopup(shop, {
+      result: Effect.succeed(topupReceipt),
+    });
+    const { payments } = paymentsOf(ledger, wallet, async () => 2_500_000);
+    await payments.request(own.id);
+    await vi.waitFor(async () =>
+      expect((await ledger.payment(own.id))?.status).toBe("paid"),
+    );
+    expect((await ledger.payment(other.id))?.status).toBe("pending");
+    await wallet.runtime.dispose();
+  });
+});
+
 /** A promise the test resolves itself. */
 const controlled = <A>() => {
   let resolve: (value: A) => void = () => {};
@@ -233,16 +273,6 @@ const controlled = <A>() => {
 };
 
 describe("a Lightning payment minted before the account hydrates", () => {
-  const topupReceipt = new TopupReceipt({
-    operationId: OperationId.make("topup-1"),
-    tokenText: Schema.decodeUnknownSync(TopupReceipt.fields.tokenText)(
-      tokenOf(1_000),
-    ),
-    mint: MintUrl.make(mint),
-    amount: Amount.make(1_000),
-    quoteId: QuoteId.make("quote-1"),
-  });
-
   /** What another till can do to a payment this one still waits for. */
   const elsewhere = {
     cashu: {
