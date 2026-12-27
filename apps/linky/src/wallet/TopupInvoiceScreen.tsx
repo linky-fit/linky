@@ -11,6 +11,7 @@ import {
 } from "@linky-fit/linky-core/utils/receiveMethod";
 import {
   Button,
+  type IconName,
   LoadingState,
   Notice,
   QRCode,
@@ -30,6 +31,13 @@ import { routePath } from "../navigation/routes";
 import { DisplayAmount } from "./DisplayAmount";
 import { MintIcon } from "./mints/MintParts";
 import { topupInvoiceRequestAtom } from "./topupInvoiceRequest";
+
+/** What a mode's QR pays with; the universal one takes both, so it shows neither. */
+const qrBadges: Partial<Record<ReceiveQrMode, IconName>> = {
+  cashu: "Bean",
+  "animated-cashu": "Bean",
+  lightning: "Zap",
+};
 
 /** The payload each QR mode shows, without the modes this request cannot fill. */
 const qrPayloads = ({
@@ -103,7 +111,7 @@ export function TopupInvoiceScreen() {
     .replace(/\/+$/, "");
   const qrValue =
     mode === "animated-cashu"
-      ? animatedFrame
+      ? (animatedFrame?.value ?? null)
       : mode === "lightning" && payload !== null
         ? optimizeCaseInsensitiveQrPayload(payload)
         : payload;
@@ -163,6 +171,16 @@ export function TopupInvoiceScreen() {
                   testID="topup-invoice-qr"
                   size="lg"
                   value={qrValue}
+                  badge={qrBadges[mode]}
+                  badgeProgress={
+                    // A request that fits one frame does not animate.
+                    animatedFrame !== null && animatedFrame.total > 1
+                      ? {
+                          value: animatedFrame.position,
+                          max: animatedFrame.total,
+                        }
+                      : undefined
+                  }
                   accessibilityLabel={t("copy")}
                   tooltip={t("copy")}
                   onPress={copy}
