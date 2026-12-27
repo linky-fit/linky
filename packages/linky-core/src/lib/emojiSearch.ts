@@ -88,13 +88,81 @@ export const searchEmojis = (
     .map((match) => match.emoji);
 };
 
-export interface EmojiShortcodeQuery {
+/** The part of a draft that a picked emoji replaces. */
+interface DraftRange {
   readonly end: number;
-  readonly query: string;
   readonly start: number;
 }
 
-// Two characters keep `:)` and `:D` out, and the leading space keeps out times like `12:30`.
+export interface EmojiShortcodeQuery extends DraftRange {
+  readonly query: string;
+}
+
+export interface EmoticonMatch extends DraftRange {
+  readonly emoji: string;
+}
+
+// Keys are lowercase and noseless: `:-D` is looked up as `:d`. `8-)` and `b-)`
+// keep their nose, because `8)` and `b)` number list items.
+const EMOTICONS: ReadonlyMap<string, string> = new Map([
+  [":)", "🙂"],
+  [":]", "🙂"],
+  ["=)", "🙂"],
+  [":))", "😄"],
+  [":d", "😀"],
+  ["=d", "😀"],
+  ["xd", "😆"],
+  [":')", "😂"],
+  ["^^", "😊"],
+  ["^_^", "😊"],
+  [";)", "😉"],
+  [";]", "😉"],
+  [":p", "😛"],
+  [";p", "😜"],
+  [":*", "😘"],
+  [";*", "😘"],
+  [":(", "🙁"],
+  [":[", "🙁"],
+  ["=(", "🙁"],
+  [":((", "😞"],
+  [":'(", "😢"],
+  ["t_t", "😭"],
+  [":/", "😕"],
+  [":\\", "😕"],
+  [":|", "😐"],
+  ["-_-", "😑"],
+  [":s", "😖"],
+  [":o", "😮"],
+  [":$", "😳"],
+  [":x", "🤐"],
+  [">:(", "😠"],
+  [">:)", "😈"],
+  ["o:)", "😇"],
+  ["0:)", "😇"],
+  ["8-)", "😎"],
+  ["b-)", "😎"],
+  ["<3", "❤️"],
+  ["</3", "💔"],
+]);
+
+/** The emoji for the emoticon the caret ends, such as `:)` or `:-D`. */
+export const getEmoticonMatch = (
+  value: string,
+  caret: number,
+): EmoticonMatch | null => {
+  const end = Math.max(0, Math.min(caret, value.length));
+  const token = value.slice(0, end).match(/\S+$/u)?.[0];
+  if (token === undefined) return null;
+  const emoji = EMOTICONS.get(
+    token
+      .toLowerCase()
+      .replace("’", "'") // iOS types curly apostrophes
+      .replace(/([:;=]'?)-/u, "$1"),
+  );
+  return emoji ? { emoji, end, start: end - token.length } : null;
+};
+
+// Two characters keep unfinished emoticons like `:o` out, and the leading space keeps out times like `12:30`.
 const SHORTCODE_PATTERN = /(?:^|\s):([\p{L}\p{N}_+-]{2,})$/u;
 
 /** The `:query` the caret ends, as typed before picking an emoji. */
@@ -108,14 +176,14 @@ export const getEmojiShortcodeQuery = (
   return { end: safeCaret, query, start: safeCaret - query.length - 1 };
 };
 
-export const applyEmojiShortcode = (
+export const replaceWithEmoji = (
   value: string,
-  shortcode: EmojiShortcodeQuery,
+  range: DraftRange,
   emoji: string,
 ): { caret: number; value: string } => {
   const replacement = `${emoji} `;
   return {
-    caret: shortcode.start + replacement.length,
-    value: `${value.slice(0, shortcode.start)}${replacement}${value.slice(shortcode.end)}`,
+    caret: range.start + replacement.length,
+    value: `${value.slice(0, range.start)}${replacement}${value.slice(range.end)}`,
   };
 };
