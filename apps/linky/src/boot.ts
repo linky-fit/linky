@@ -30,6 +30,8 @@ import {
 import { handOverCapacitorSecrets } from "./platform/capacitorSecretHandover";
 import { capacitorSecrets } from "./platform/capacitorSecrets";
 import { finishPendingSignOut, isSignOutPending } from "./platform/deviceData";
+import { attachmentOwnerAtom } from "./files/decryptedImages";
+import { clearOtherCiphertextCaches } from "./platform/ciphertextCache";
 import { clearLocalFileCopies } from "./platform/localFiles";
 import { showAppLanguage } from "./platform/appLanguage";
 import {
@@ -170,6 +172,10 @@ export const boot = async (): Promise<Booted | null> => {
   forgetOtherIdentitysBeaconKeys(ports.kv, pubkey);
   clock.lap("identityMs");
   const registry = makeAppRegistry({ ports, session });
+  if (!memoryOnly && session._tag !== "SecretsUnavailable")
+    void clearOtherCiphertextCaches(registry.get(attachmentOwnerAtom)).catch(
+      () => undefined,
+    );
   // Before the first render, which may format without naming a language.
   showAppLanguage(registry.get(displayPrefsAtom).lang);
   // Built on every boot: building it migrates the stored relay list once.

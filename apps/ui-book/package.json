@@ -22,6 +22,7 @@
     "expo": "~58.1.0",
     "expo-asset": "~58.0.21",
     "expo-font": "~58.0.12",
+    "expo-image": "~58.0.19",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",

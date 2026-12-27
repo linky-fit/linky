@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Picture
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -437,12 +438,16 @@ class LinkyVoiceModule : Module() {
     AsyncFunction("cacheAvatar") { view: View, key: String ->
       val file = avatarFile(view.context, key)
       if (view.width > 0 && view.height > 0 && !file.exists()) {
-        val image = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(image)
+        // A software canvas cannot draw Glide's hardware bitmaps.
+        val picture = Picture()
+        val canvas = picture.beginRecording(160, 160)
         canvas.scale(160f / view.width, 160f / view.height)
         view.draw(canvas)
+        picture.endRecording()
         appContext.backgroundCoroutineScope.launch(Dispatchers.IO) {
           runCatching {
+            val image = if (Build.VERSION.SDK_INT >= 28) Bitmap.createBitmap(picture)
+            else Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888).also { Canvas(it).drawPicture(picture) }
             val temp = File.createTempFile("avatar", ".png", file.parentFile)
             try {
               if (temp.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }) {

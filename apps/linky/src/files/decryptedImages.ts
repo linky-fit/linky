@@ -2,7 +2,11 @@ import {
   decryptPrivateImageDataUri,
   type PrivateImageSource,
 } from "@linky-fit/linky-core/lib/privateImageMessage";
+import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import { saltedDigest } from "@linky-fit/linky-core/utils/saltedDigest";
+import { deviceSaltAtom } from "../navigation/deviceSalt";
+import { ciphertextCache } from "../platform/ciphertextCache";
 import { Atom } from "effect/reactivity";
 
 /** 16 MB of `data:` URIs: four photos at the 3 MB attachment limit, or dozens of typical listing photos. */
@@ -100,12 +104,21 @@ export const makeDecryptedImageCache = (
   };
 };
 
+export const attachmentOwnerAtom = Atom.make((get) => {
+  const pubkey = get(currentPubkeyAtom);
+  return pubkey && saltedDigest(pubkey, get(deviceSaltAtom));
+});
+
 /** The session identity's decrypted photos, dropped when the identity changes or signs out. */
 export const decryptedImagesAtom = Atom.keepAlive(
   Atom.make((get) => {
-    get(currentPubkeyAtom);
+    const owner = get(attachmentOwnerAtom);
+    const encrypted =
+      owner && !get(evoluAtom)?.memoryOnly
+        ? ciphertextCache(owner, 32)
+        : undefined;
     const cache = makeDecryptedImageCache(
-      decryptPrivateImageDataUri,
+      (source) => decryptPrivateImageDataUri(source, encrypted),
       DECRYPTED_BYTES_KEPT,
     );
     get.addFinalizer(cache.clear);

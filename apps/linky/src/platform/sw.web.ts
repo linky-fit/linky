@@ -408,19 +408,42 @@ const servesNativeShell = self.location.origin === "https://localhost";
 function registerRoutes(precacheManifest: Array<PrecacheEntry | string>): void {
   const precache = servesNativeShell ? null : servePrecache(precacheManifest);
 
+  const images = new CacheFirst({
+    cacheName: "linky-runtime-images-v1",
+    plugins: [
+      {
+        async cacheWillUpdate({ response }) {
+          if (response.status !== 200) return null;
+          if (response.type !== "cors" || response.headers.has("date"))
+            return response;
+          // CORS usually hides Date. Without it Workbox renews a stale photo on every hit.
+          const headers = new Headers(response.headers);
+          headers.set("date", new Date().toUTCString());
+          return new Response(response.body, { headers });
+        },
+      },
+      // @ts-expect-error workbox-expiration declares lifecycle callbacks as required `T | undefined`, incompatible with exactOptionalPropertyTypes
+      new ExpirationPlugin({
+        maxAgeSeconds: 7 * 24 * 60 * 60,
+        maxEntries: 200,
+        purgeOnQuotaError: true,
+      }),
+    ],
+  });
   registerRoute(
-    ({ request }: { request: Request }) => request.destination === "image",
-    new CacheFirst({
-      cacheName: "linky-runtime-images-v1",
-      plugins: [
-        // @ts-expect-error workbox-expiration declares lifecycle callbacks as required `T | undefined`, incompatible with exactOptionalPropertyTypes
-        new ExpirationPlugin({
-          maxAgeSeconds: 7 * 24 * 60 * 60,
-          maxEntries: 200,
-          purgeOnQuotaError: true,
-        }),
-      ],
-    }),
+    ({ request }) => request.destination === "image",
+    ({ event, request, url }) => {
+      if (url.origin === self.location.origin || request.mode !== "no-cors")
+        return images.handle({ event, request });
+      // Opaque responses hide errors and consume padded quota. Let the browser display non-CORS hosts directly.
+      const anonymous = new Request(request, {
+        mode: "cors",
+        credentials: "omit",
+      });
+      return images
+        .handle({ event, request: anonymous })
+        .catch(() => fetch(request));
+    },
   );
 
   registerRoute(

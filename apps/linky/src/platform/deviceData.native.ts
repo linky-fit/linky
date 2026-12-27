@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { Name } from "@evolu/common";
 import type { DeleteDatabaseFilesDep } from "@evolu/common/local-first";
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
@@ -11,6 +12,7 @@ import { appInspector } from "../inspector/appInspector";
 import { IDENTITY_SWITCH_PENDING_STORAGE_KEY } from "../settings/identity/storedIdentitySwitch";
 import { stopNativeBeaconConfirmed } from "../beacon/beaconStore";
 import { clearDeviceStorage, deviceStorage } from "./deviceStorage.native";
+import { clearOtherCiphertextCaches } from "./ciphertextCache.native";
 import { capacitorSecrets } from "./capacitorSecrets";
 import { createEvoluRun } from "./evoluRun";
 import { makeNativeSecrets } from "./nativeSecrets";
@@ -111,6 +113,11 @@ export const finishPendingSignOut = async (): Promise<
   if (!(await stopNativeBeaconConfirmed())) return "secretsUnavailable";
   try {
     await deleteDatabase(databaseName);
+    await Promise.allSettled([
+      Image.clearMemoryCache(),
+      Image.clearDiskCache(),
+      clearOtherCiphertextCaches(null),
+    ]);
   } catch (error) {
     reportAppLog({
       tag: "auth.logoutDatabaseNotDeleted",

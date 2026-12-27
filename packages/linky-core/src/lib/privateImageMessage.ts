@@ -341,10 +341,15 @@ export type PrivateImageSource = Pick<
   | "url"
 >;
 
-/** Downloads and decrypts the file, checking its size and both hashes. */
-const decryptPrivateImageBytes = async (
+/** Only the bytes served by the attachment host, addressed by their verified hash. */
+export interface CiphertextCache {
+  read(hash: string): Promise<Uint8Array | undefined>;
+  write(hash: string, bytes: Uint8Array): Promise<void>;
+}
+
+const downloadCiphertext = async (
   payload: PrivateImageSource,
-): Promise<Uint8Array<ArrayBuffer>> => {
+): Promise<Uint8Array> => {
   const response = await fetch(payload.url);
   if (!response.ok) throw new Error("chat-image-download-failed");
 
@@ -353,6 +358,24 @@ const decryptPrivateImageBytes = async (
   if ((await sha256HexAsync(storedBytes)) !== payload.encryptedSha256) {
     throw new Error("chat-image-hash-mismatch");
   }
+  return storedBytes;
+};
+
+const decryptPrivateImageBytes = async (
+  payload: PrivateImageSource,
+  cache?: CiphertextCache,
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const { encryptedSha256: hash, encryptedSize } = payload;
+  if (encryptedSize > MAX_STORED_ATTACHMENT_BYTES)
+    throw new Error("chat-image-size-mismatch");
+  const cached = /^[a-f0-9]{64}$/.test(hash)
+    ? await cache?.read(hash).catch(() => undefined)
+    : undefined;
+  const hit =
+    cached &&
+    cached.length === encryptedSize &&
+    (await sha256HexAsync(cached)) === hash;
+  const storedBytes = hit ? cached : await downloadCiphertext(payload);
   const encryptedBytes =
     payload.storageEncoding === "base64"
       ? decodeBase64UrlFast(textDecoder.decode(storedBytes))
@@ -383,6 +406,7 @@ const decryptPrivateImageBytes = async (
   if (isPdfFileType(payload.fileType) && !hasPdfMagic(decryptedBytes)) {
     throw new Error("chat-file-not-pdf");
   }
+  if (!hit) await cache?.write(hash, storedBytes).catch(() => undefined);
   return decryptedBytes;
 };
 
@@ -396,8 +420,9 @@ export const decryptPrivateImageMessage = async (
 /** The decrypted file as a `data:` URI, which the image views of every platform load. */
 export const decryptPrivateImageDataUri = async (
   payload: PrivateImageSource,
+  cache?: CiphertextCache,
 ): Promise<string> =>
-  `data:${payload.fileType};base64,${encodeBase64Fast(await decryptPrivateImageBytes(payload))}`;
+  `data:${payload.fileType};base64,${encodeBase64Fast(await decryptPrivateImageBytes(payload, cache))}`;
 
 export const privateImagePreviewText = (
   t: Translate,
