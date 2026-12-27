@@ -413,6 +413,7 @@ export const useLinkstrProfileSync = ({
         contextRef.current,
         matching,
       );
+      followedRef.current.set(npub, cachedProfile);
     }
   }, [contactFormOpen, kv, watchedNpubs]);
 
