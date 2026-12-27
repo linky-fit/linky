@@ -21,7 +21,7 @@ import {
 import { Exit } from "effect";
 import React from "react";
 import { ContactId } from "../../lib/evoluIds";
-import { loadCachedProfile, saveCachedProfile } from "../../lib/profileCache";
+import { loadCachedProfile } from "../../lib/profileCache";
 import {
   getContactFormGroups,
   getContactGroups,
@@ -65,6 +65,7 @@ import { useSetStatus, useTranslation } from "../shell";
 import { platformAtom } from "../../state/platform";
 import { makeNostrRelays } from "../../utils/nostrRelays";
 import { useReadNavIntent, useSetNavIntent } from "../navIntents";
+import { cacheNewestProfile } from "../useLinkstrProfileSync";
 import { useContactsRepository } from "../useLinksync";
 import { useContacts } from "./useDisplayContacts";
 import type { ContactsNavigate } from "./contactsDestination";
@@ -716,8 +717,8 @@ export const useContactEditor = ({
       const toCandidates = (hits: ReadonlyArray<ProfileSearchHit>) =>
         hits.map((hit) => {
           const npub = encodeNpub(hit.pubkey);
-          saveCachedProfile(kv, npub, hit.metadata, hit.updatedAt);
-          return toSearchCandidate(npub, hit.metadata, rawQuery, {
+          const { metadata } = cacheNewestProfile(kv, npub, hit);
+          return toSearchCandidate(npub, metadata, rawQuery, {
             isExactMatch: false,
             lnAddress: "",
             name: "",

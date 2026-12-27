@@ -17,7 +17,7 @@ const CachedProfile = Schema.Struct({
   metadata: ProfileMetadata,
   updatedAt: Schema.Number,
 });
-type CachedProfile = typeof CachedProfile.Type;
+export type CachedProfile = typeof CachedProfile.Type;
 
 const CachedStatus = Schema.Struct({
   /** Raw kind-30315 content; empty string means the status was cleared. */
