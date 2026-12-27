@@ -414,4 +414,35 @@ describe("WrapInbox backfill", () => {
         }),
     );
   });
+
+  it("reaches every stored wrap when an older-dated one is published into an open page", async () => {
+    const fakeA = new FakeRelay();
+    const [published, ...stored] = ["👍", "🔥", "🎉", "👀", "🙏"]
+      .map((emoji) => reactionWrap(emoji))
+      .sort((a, b) => a.created_at - b.created_at);
+    if (published === undefined) throw new Error("no wrap");
+    const held = [...stored];
+    const fetch: NostrTransportService["fetch"] = (_, { until = Infinity }) =>
+      Effect.sync(() => {
+        const page = held
+          .filter((wrap) => wrap.created_at <= until)
+          .sort((a, b) => b.created_at - a.created_at)
+          .slice(0, 2);
+        if (held.includes(published)) return page;
+        held.push(published);
+        fakeA.emit(published);
+        return [...page, published];
+      });
+
+    await runOpen([[relayA, fakeA]], { backfill: { fetch } }, (harness) =>
+      Effect.gen(function* () {
+        yield* eventually(() => fakeA.subscriptions.length === 1);
+        fakeA.eose();
+        yield* harness.feed.caughtUp;
+        expect(harness.collected.map(({ wrapId }) => wrapId).sort()).toEqual(
+          held.map(({ id }) => id).sort(),
+        );
+      }),
+    );
+  });
 });

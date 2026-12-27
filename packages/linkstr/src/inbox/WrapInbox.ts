@@ -386,7 +386,9 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           });
 
           // Inclusive pages retain timestamp ties; a saturated boundary holds the cursor there.
-          const walkBack = (relay: RelayUrl) =>
+          // A relay may add a wrap published meanwhile to an open page, where its date says
+          // nothing about how far the page reaches; `published` holds those the live subscription got.
+          const walkBack = (relay: RelayUrl, published: Set<string>) =>
             Effect.gen(function* () {
               walking.add(relay);
               const delivered = new Set<string>();
@@ -395,6 +397,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
               let largestPage = 0;
               let unresolvedBoundary = Number.POSITIVE_INFINITY;
               for (;;) {
+                published.clear();
                 const page = yield* transport.fetch(
                   relay,
                   wrapFilter({
@@ -403,7 +406,8 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                     limit,
                   }),
                 );
-                largestPage = Math.max(largestPage, page.length);
+                const stored = page.filter((raw) => !published.has(raw.id));
+                largestPage = Math.max(largestPage, stored.length);
                 const fresh = page.filter((raw) => !delivered.has(raw.id));
                 for (const raw of fresh) {
                   delivered.add(raw.id);
@@ -411,13 +415,14 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                   if (options?.yieldDuringBackfill)
                     yield* Effect.sleep("1 millis");
                 }
-                const times = page
+                if (stored.length === 0 && page.length > 0) continue;
+                const times = stored
                   .map((raw) => raw.created_at)
                   .filter(Number.isInteger);
                 if (times.length === 0) break;
                 const oldest = Math.min(...times);
                 if (until !== null && oldest >= until) {
-                  if (page.length === largestPage) {
+                  if (stored.length === largestPage) {
                     if (limit === BACKFILL_PAGE_LIMIT) {
                       limit *= 2;
                       continue;
@@ -452,16 +457,19 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
           const subscribeAndWalk = (relay: RelayUrl) =>
             Effect.gen(function* () {
               const subscribed = yield* Deferred.make<void>();
+              const published = new Set<string>();
               let eoseSeen = false;
               const live = transport.subscribe(
                 relay,
                 [wrapFilter({ since, limit: 1 })],
-                (event) =>
+                (event) => {
+                  if (walking.has(relay)) published.add(event.id);
                   arrive({
                     relay,
                     delivery: eoseSeen ? "live" : "backfill",
                     raw: event,
-                  }),
+                  });
+                },
                 {
                   onEose: () => {
                     eoseSeen = true;
@@ -470,7 +478,7 @@ export class WrapInbox extends Context.Service<WrapInbox>()(
                 },
               );
               const backfill = Deferred.await(subscribed).pipe(
-                Effect.andThen(walkBack(relay)),
+                Effect.andThen(walkBack(relay, published)),
                 Effect.andThen(Effect.never),
               );
               yield* Effect.raceFirst(live, backfill);
