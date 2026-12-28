@@ -550,8 +550,8 @@ describe("Receive.receive", () => {
       error: null,
     });
     expect(secretsOf(exit.value.proofs)).toEqual(["rcv-a", "rcv-b"]);
-    // The failed attempt's slots stay burned; the retry swaps past them.
-    expect(receiveCounters).toEqual([1, 3]);
+    // The same outputs again, so a first request still on its way signs them.
+    expect(receiveCounters).toEqual([1, 1]);
   });
 
   it("recovers a stale counter via NUT-09 restore", async () => {

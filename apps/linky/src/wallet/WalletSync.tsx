@@ -7,7 +7,10 @@ import {
 } from "@linky-fit/linkstr-react";
 import { paidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
 import { isCashuAutoAcceptResolved } from "@linky-fit/linky-core/lib/autoAcceptedCashuMessages";
-import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
+import {
+  isInterruptedReceive,
+  isPendingDeferredReceive,
+} from "@linky-fit/linky-core/lib/cashuTransfers";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
@@ -467,7 +470,9 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   useDeferredReceiveRetry({
     findTokenSource,
     reviewToken,
-    deferredCount: inventory.operations.filter(isPendingDeferredReceive).length,
+    waitingCount:
+      inventory.operations.filter(isPendingDeferredReceive).length +
+      inventory.transfers.filter(isInterruptedReceive).length,
     formatDisplayedAmountParts,
     isMintDeleted,
     logPaymentEvent,

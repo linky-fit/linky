@@ -46,6 +46,7 @@ import {
   scanKeyset,
 } from "./internal/scan";
 import { LOST_SWAP_KEY_PREFIX } from "../internal/lostSwap";
+import { KEPT_RECEIVE_KEY_PREFIX } from "../receive/internal/keptReceive";
 import { sat } from "../internal/units";
 import { LOCKED_SEND_KEY_PREFIX } from "../send/internal/lockedSend";
 import { reclaimProofs } from "../token/internal/reclaim";
@@ -58,6 +59,7 @@ const SEED_BOUND_KEY_PREFIXES = [
   COUNTER_LOCK_KEY_PREFIX,
   RESTORE_CURSOR_KEY_PREFIX,
   LOST_SWAP_KEY_PREFIX,
+  KEPT_RECEIVE_KEY_PREFIX,
   LOCKED_SEND_KEY_PREFIX,
 ];
 
