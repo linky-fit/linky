@@ -1,6 +1,6 @@
 import { getEncodedToken, Mint, Wallet } from "@cashu/cashu-ts";
 import { Effect, Layer, Result } from "effect";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
 import { deterministicCounterKey } from "../internal/counters";
 import {
@@ -101,6 +101,38 @@ const setup = () => {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("a mint that serves no sat keyset", () => {
+  it("does not end the restore of the other mints", async () => {
+    const { miniMint, storage, token } = setup();
+    miniMint.loseNextAnswer(SWAP);
+    await launch(storage).receive(token);
+    const usdOnly = new MiniMint();
+    usdOnly.addKeyset("usd");
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      (url.startsWith(MINT) ? miniMint : usdOnly).fetch(url, init),
+    );
+    const other = MintUrl.make("https://usd.example");
+
+    const report = await launch(storage).restore(other, mint);
+
+    expect(report.unavailableMints).toEqual([other]);
+    expect(await balance(storage)).toBe(5);
+  });
+
+  it("does not keep a token of another unit from being received", async () => {
+    const { miniMint, storage, tokenOf, keyset } = setup();
+    miniMint.intercept = () => {
+      throw new TypeError("offline");
+    };
+    await launch(storage).receive(tokenOf("bad", keyset, "foo"));
+    await launch(storage).receive(tokenOf("good"));
+    miniMint.intercept = () => undefined;
+
+    expect(await launch(storage).resume()).toEqual(["pending", "received"]);
+    expect(await balance(storage)).toBe(5);
+  });
+});
 
 it("restores an orphan behind a gap the scan would not cross on its own", async () => {
   const { miniMint, keyset, storage, token } = setup();

@@ -40,7 +40,7 @@ Every candidate mint's wallet and keyset list is loaded first (failure → `unav
 
 Every mint lands in one of two lists, and the proofs its other keysets restored are kept either way:
 
-- `unavailableMints`: the mint's wallet did not load, a keyset's scan got no protocol answer (network failure, timeout, or an HTTP error without a NUT error code, such as 429), the states of the proofs it found could not be checked, or another context held the counter lock. Scan the mint again later.
+- `unavailableMints`: the mint's wallet did not load, the mint serves no `sat` keyset, a keyset's scan got no protocol answer (network failure, timeout, or an HTTP error without a NUT error code, such as 429), the states of the proofs it found could not be checked, or another context held the counter lock. Scan the mint again later.
 - `scannedMints`: every keyset was scanned or skipped.
 
 A keyset is skipped when the mint rejects its scan with a NUT error code, no longer serves its keys, serves keys that do not match its id, or answers with proofs that are malformed or name another keyset. Nothing from it is stored and its cursor stays put, so every later restore tries it again. `skippedKeysets` names it with its `mint`, `keysetId` and the reason in `detail`. It may still hold money, so do not tell the user that everything was restored while the list is not empty.

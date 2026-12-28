@@ -159,14 +159,16 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
         const deferrals = (yield* ctx.operationStore.loadAll).filter(
           isPendingDeferral,
         );
-        const unusable = new Set<MintUrl>();
+        const unusable = new Set<string>();
+        const walletOf = (token: DeferredOperation) =>
+          `${token.mint}|${token.unit}`;
         const results: DeferredReceiveResult[] = [];
         for (const deferred of deferrals) {
           if (options.allowMint && !options.allowMint(deferred.mint)) continue;
-          const result = unusable.has(deferred.mint)
+          const result = unusable.has(walletOf(deferred))
             ? deferredResult(deferred, "pending")
             : yield* resumeOne(keyedCtx, deferred);
-          if (result.status === "pending") unusable.add(deferred.mint);
+          if (result.status === "pending") unusable.add(walletOf(deferred));
           results.push(result);
           yield* Effect.suspend(
             () => options.onResult?.(result) ?? Effect.void,
