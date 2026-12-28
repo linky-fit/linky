@@ -7,6 +7,8 @@ import type { SaveCashuFromTextOptions } from "./useSaveCashuFromText";
 
 interface UseInterruptedReceiveRecoveryParams {
   cashuTransfers: readonly TokenTransfer[];
+  /** Whether chat auto-accept is done with the message and skips it. */
+  isMessageResolved: (message: LocalNostrMessage) => boolean;
   /** Messages chat auto-accept scans for tokens. */
   messages: readonly LocalNostrMessage[];
   /** Wallet loaded, account hydrated, linkshu runtime composed. */
@@ -22,11 +24,12 @@ interface UseInterruptedReceiveRecoveryParams {
  * mint cut short. It waits for hydration, so a receive another device
  * finished is `done` by then. Tokens an incoming message
  * carries are left to chat auto-accept, which records their sender and
- * payment request. The app starts these, not the user, so they run quiet: a
+ * payment request, unless it already resolved the message. The app starts these, not the user, so they run quiet: a
  * token that lands is announced, anything else reaches only the inspector.
  */
 export const useInterruptedReceiveRecovery = ({
   cashuTransfers,
+  isMessageResolved,
   messages,
   ready,
   saveCashuFromText,
@@ -38,7 +41,10 @@ export const useInterruptedReceiveRecovery = ({
     resumedRef.current = true;
     const carried = new Set(
       messages
-        .filter((message) => message.direction === "in")
+        .filter(
+          (message) =>
+            message.direction === "in" && !isMessageResolved(message),
+        )
         .map((message) => extractCashuTokenFromText(message.content)),
     );
     for (const transfer of cashuTransfers) {
@@ -46,5 +52,5 @@ export const useInterruptedReceiveRecovery = ({
       if (carried.has(transfer.tokenText)) continue;
       void saveCashuFromText(transfer.tokenText, { automatic: true });
     }
-  }, [cashuTransfers, messages, ready, saveCashuFromText]);
+  }, [cashuTransfers, isMessageResolved, messages, ready, saveCashuFromText]);
 };
