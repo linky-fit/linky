@@ -16,17 +16,8 @@ export function CashuTokenNewScreen() {
   const commands = useWalletCommands();
   const cashuIsBusy = useAtomValue(walletOpRunningAtom);
   const [draft, setDraft] = useAtom(receiveTokenDraftAtom);
-  // The shared flow leaves the field alone for a token already saved; nothing terminal is worth a retry.
   const saveToken = (token: string) =>
-    commands?.().saveCashuFromText(token, {
-      navigateToTokens: true,
-      onResolved: (resolution) => {
-        if (resolution === "terminal")
-          setDraft((current) =>
-            current.includes(token.trim()) ? "" : current,
-          );
-      },
-    });
+    commands?.().saveCashuFromText(token, { navigateToTokens: true });
   const save = useSingleFlight(async () => {
     const token = extractCashuTokenFromText(draft) ?? draft;
     if (!token.trim()) return;

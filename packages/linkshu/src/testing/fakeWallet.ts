@@ -113,7 +113,6 @@ const baseWallet = (overrides: Partial<LoadedWallet>): LoadedWallet => ({
   keysetId: KEYSET_HEX,
   keyChain: fakeKeyChain(),
   getMintInfo: () => fakeMintInfo(),
-  loadMint: notUnderTest,
   prepareSwapToReceive: notUnderTest,
   completeSwap: notUnderTest,
   prepareSwapToSend: notUnderTest,

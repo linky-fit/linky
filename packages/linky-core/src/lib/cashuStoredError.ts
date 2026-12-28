@@ -105,11 +105,9 @@ export const parseTaggedErrorJson = (text: string): object | null => {
   }
 };
 
-const parseStoredError = (stored: unknown): object | null =>
-  typeof stored === "string" ? parseTaggedErrorJson(stored.trim()) : null;
-
 const storedErrorTag = (stored: unknown): unknown => {
-  const tagged = parseStoredError(stored);
+  if (typeof stored !== "string") return null;
+  const tagged = parseTaggedErrorJson(stored.trim());
   return tagged === null ? null : Reflect.get(tagged, "_tag");
 };
 
@@ -119,17 +117,3 @@ export const isTransientCashuErrorTag = (tag: unknown): boolean =>
 
 export const isStoredCashuErrorTransient = (stored: unknown): boolean =>
   isTransientCashuErrorTag(storedErrorTag(stored));
-
-/**
- * True for a stored `MintRejected` that need not be the mint's verdict on the
- * token: releases before 26.12.6 recorded a proxy's 429 and a broken-off
- * answer without a NUT code, and a keyset rotated out meanwhile as 12001 or 12002.
- */
-export const isStoredRejectionWithoutVerdict = (stored: unknown): boolean => {
-  const error = parseStoredError(stored);
-  if (error === null || Reflect.get(error, "_tag") !== "MintRejected")
-    return false;
-  if (typeof Reflect.get(error, "keysetOwner") === "string") return false;
-  const code: unknown = Reflect.get(error, "code");
-  return code === null || code === 12001 || code === 12002;
-};

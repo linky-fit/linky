@@ -79,8 +79,6 @@ const outputsAlreadySigned = () =>
 interface FakeWalletArgs {
   /** The mint's keysets as the wallet knows them; none (fee-free) by default. */
   keysets?: Keyset[];
-  /** Refreshes `keysets` from the mint; fails by default. */
-  loadMint?: LoadedWallet["loadMint"];
   receive: (counter: number) => Promise<Proof[]>;
   restore?: () => Promise<{
     proofs: Proof[];
@@ -98,7 +96,6 @@ const makeWallet = (args: FakeWalletArgs) => {
   const wallet = fakeWallet({
     keyChain: fakeKeyChain(args.keysets),
     getMintInfo: () => fakeMintInfo(),
-    loadMint: args.loadMint ?? (() => Promise.reject(new TypeError("offline"))),
     checkProofsStates:
       args.checkProofsStates ?? answerProofStates(args.stateOf),
     ...fakeReceiveSwap((_token, counter) => {
@@ -117,9 +114,7 @@ const makeWallet = (args: FakeWalletArgs) => {
 
 interface HarnessOptions {
   /** The mint's wallet load; succeeds with the wallet by default. */
-  load?: (
-    mint: MintUrl,
-  ) => Effect.Effect<LoadedWallet, MintUnreachable | MintRejected>;
+  load?: WalletInstances["Service"]["get"];
   /** Shared with the test when its fake mint must change stored operations. */
   operationStore?: OperationStoreService;
 }
@@ -385,10 +380,6 @@ describe("Receive.receive", () => {
       let refreshes = 0;
       let stateChecks = 0;
       const { wallet, receiveCounters } = makeWallet({
-        loadMint: () => {
-          refreshes += 1;
-          return Promise.resolve();
-        },
         checkProofsStates: (proofs) => {
           stateChecks += 1;
           return answerProofStates(() => "SPENT")(proofs);
@@ -396,7 +387,12 @@ describe("Receive.receive", () => {
         receive: () =>
           Promise.reject(new MintOperationError(11001, "Token already spent.")),
       });
-      const { run } = makeHarness(wallet);
+      const { run } = makeHarness(wallet, {
+        load: (_mint, _unit, refresh) => {
+          if (refresh) refreshes += 1;
+          return Effect.succeed(wallet);
+        },
+      });
 
       const exit = await run(receiveAndInspect(v2Token));
       assert(Exit.isSuccess(exit));
@@ -419,17 +415,18 @@ describe("Receive.receive", () => {
       let stateChecks = 0;
       const { wallet, receiveCounters } = makeWallet({
         keysets,
-        loadMint: () => {
-          keysets.push(new Keyset(v2KeysetId, "sat", true, 0));
-          return Promise.resolve();
-        },
         checkProofsStates: (proofs) => {
           stateChecks += 1;
           return answerProofStates()(proofs);
         },
         receive: () => Promise.resolve(receivedProofs),
       });
-      const { run } = makeHarness(wallet);
+      const { run } = makeHarness(wallet, {
+        load: (_mint, _unit, refresh) => {
+          if (refresh) keysets.push(new Keyset(v2KeysetId, "sat", true, 0));
+          return Effect.succeed(wallet);
+        },
+      });
 
       const exit = await run(receiveAndInspect(v2Token));
       assert(Exit.isSuccess(exit));

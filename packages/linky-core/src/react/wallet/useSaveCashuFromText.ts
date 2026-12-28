@@ -4,7 +4,7 @@ import type {
 } from "../../lib/paidOverlay";
 import { Result } from "effect";
 import React from "react";
-import type { RunQueuedTask } from "../../state/wallet/opQueue";
+import type { QueuedOptions, RunQueuedTask } from "../../state/wallet/opQueue";
 import { extractTokenText, parseTokenText } from "@linky-fit/linkshu";
 import type { ReviewToken } from "../../state/wallet/mintTrust";
 import type { TokenText } from "@linky-fit/linkshu";
@@ -14,10 +14,7 @@ import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import { isTransientCashuErrorTag } from "../../lib/cashuStoredError";
 import { walletError } from "../../lib/walletError";
 import { cashuReceiveEvent } from "../../lib/cashuReceiveEvent";
-import type {
-  KeepCashuToken,
-  ReceiveCashuToken,
-} from "../../state/linkshu/commands";
+import type { ReceiveCashuToken } from "../../state/linkshu/commands";
 import { touchReceivingMint } from "../../lib/receivingMint";
 import { isHiddenTestMint } from "../../utils/mint";
 import type { Translate } from "../../i18n/index";
@@ -29,7 +26,7 @@ interface CashuTokenMetaRow {
   lastCheckedAtSec?: number | null | undefined;
 }
 
-export interface SaveCashuFromTextOptions {
+export interface SaveCashuFromTextOptions extends QueuedOptions {
   /**
    * Started by the app, not the user: no statuses (the inspector records the
    * attempt), no payment-history failure for a token already received here
@@ -70,8 +67,6 @@ export interface UseSaveCashuFromTextParams {
   isCashuTokenStored: (tokenRaw: string) => boolean;
   isMintDeleted: (mintUrl: string) => boolean;
   logPaymentEvent: (event: LoggedPaymentEventParams) => void;
-  /** Null until the linkshu runtime is composed (seed + owners resolved). */
-  keepCashuToken: KeepCashuToken | null;
   mintInfoByUrl: Map<string, CashuTokenMetaRow>;
   /** Opens the screen a save's options asked for. */
   navigate: (destination: SaveCashuDestination) => void;
@@ -101,7 +96,6 @@ export const useSaveCashuFromText = ({
   formatDisplayedAmountParts,
   isCashuTokenStored,
   isMintDeleted,
-  keepCashuToken,
   logPaymentEvent,
   mintInfoByUrl,
   navigate,
@@ -137,13 +131,20 @@ export const useSaveCashuFromText = ({
         report(t("pasteEmpty"));
         return;
       }
+      const clearDraft = () =>
+        setCashuDraft((draft) =>
+          draft.trim() === tokenRaw || extractTokenText(draft) === tokenRaw
+            ? ""
+            : draft,
+        );
       if (isCashuTokenStored(tokenRaw)) {
+        clearDraft();
         report(t("cashuExists"));
         options?.onResolved?.("terminal");
         navigateAfterSave(options);
         return;
       }
-      if (receiveCashuToken === null || keepCashuToken === null) {
+      if (receiveCashuToken === null) {
         report(t("walletNotReady"));
         options?.onResolved?.("transient");
         return;
@@ -160,23 +161,9 @@ export const useSaveCashuFromText = ({
         return;
       }
 
-      if (!automatic) {
-        // The field may hold the only copy, and the receive waits its turn.
-        try {
-          await keepCashuToken(tokenRaw);
-        } catch (error) {
-          report(t(walletError(error, "cashuAcceptFailed").key));
-          options?.onResolved?.("transient");
-          return;
-        }
-        setCashuDraft((draft) => (draft.trim() === tokenRaw ? "" : draft));
-      }
-      const restoreDraftForRetry = (): void => {
-        if (!automatic) setCashuDraft((draft) => draft || tokenRaw);
-      };
-
-      const spentElsewhere = await runQueued(async () => {
-        try {
+      let spentElsewhere;
+      try {
+        spentElsewhere = await runQueued(async () => {
           const requestId = findTokenSource(tokenRaw)?.requestId;
           const outcome = await receiveCashuToken(tokenRaw, {
             automatic,
@@ -195,30 +182,27 @@ export const useSaveCashuFromText = ({
               !isTransientCashuErrorTag(error._tag);
             options?.onResolved?.(isTerminal ? "terminal" : "transient");
             if (error._tag === "TokenAlreadyKnown") {
+              clearDraft();
               report(t("cashuExists"));
               navigateAfterSave(options);
               return;
             }
             if (error._tag === "ReceiveDeferred") {
+              clearDraft();
               report(t("cashuReceiveDeferred"));
               return;
             }
             if (error._tag === "TokenAlreadySpent") {
+              clearDraft();
               options?.onSpent?.();
               if (!automatic) return true;
             }
-            // Nothing stored holds a locked token, and only its owner can say what to do with a refused one.
-            if (
-              !isTerminal ||
-              error._tag === "TokenLocked" ||
-              error._tag === "MintRejected"
-            )
-              restoreDraftForRetry();
             report(t(walletError(error, "cashuAcceptFailed").key));
             return;
           }
 
           const receipt = outcome.success;
+          clearDraft();
           rememberCashuTokenKnown(tokenRaw, receipt.tokenText);
           options?.onResolved?.("terminal");
 
@@ -268,19 +252,12 @@ export const useSaveCashuFromText = ({
           });
 
           navigateAfterSave(options);
-        } catch (error) {
-          report(t(walletError(error, "cashuAcceptFailed").key));
-          restoreDraftForRetry();
-          options?.onResolved?.("transient");
-        }
-        return false;
-      }).catch((error: unknown) => {
-        // The queue took no work, e.g. the app is about to reload.
+        }, options);
+      } catch (error) {
         report(t(walletError(error, "cashuAcceptFailed").key));
-        restoreDraftForRetry();
         options?.onResolved?.("transient");
-        return false;
-      });
+        return;
+      }
       if (!spentElsewhere) return;
 
       // Outside the queue, so the wait holds back no other wallet work.
@@ -323,7 +300,6 @@ export const useSaveCashuFromText = ({
       formatDisplayedAmountParts,
       isCashuTokenStored,
       isMintDeleted,
-      keepCashuToken,
       logPaymentEvent,
       mintInfoByUrl,
       navigate,

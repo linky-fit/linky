@@ -115,7 +115,7 @@ export const scanKeyset = (
     let proofs = yield* spendableProofs(input, windowed.proofs);
 
     if (proofs.length === 0 && start > 0) {
-      const deep = yield* restorePastGaps(input, 0, highWater);
+      const deep = yield* restorePastGaps(input, 0, start);
       nextCursor = nextCursorFrom(
         windowed.lastCounterWithSignature,
         deep.lastCounterWithSignature,

@@ -1,4 +1,3 @@
-import { HttpResponseError, MintOperationError } from "@cashu/cashu-ts";
 import { Context, Effect, Layer, Schema } from "effect";
 import { MintRejected, MintUnreachable } from "../domain/errors";
 import type { CounterLockTimeout } from "../domain/errors";
@@ -23,7 +22,7 @@ import {
 import { checkProofStates } from "../internal/proofStates";
 import { collectKnownMints } from "../mint/internal/knownMints";
 import {
-  classifyMintError,
+  classifyUnlessVerdict,
   WalletInstances,
 } from "../mint/internal/WalletInstances";
 import type { LoadedWallet } from "../mint/internal/WalletInstances";
@@ -46,7 +45,6 @@ import {
   scanKeyset,
 } from "./internal/scan";
 import { LOST_SWAP_KEY_PREFIX } from "../internal/lostSwap";
-import { KEPT_RECEIVE_KEY_PREFIX } from "../receive/internal/keptReceive";
 import { sat } from "../internal/units";
 import { LOCKED_SEND_KEY_PREFIX } from "../send/internal/lockedSend";
 import { reclaimProofs } from "../token/internal/reclaim";
@@ -59,7 +57,6 @@ const SEED_BOUND_KEY_PREFIXES = [
   COUNTER_LOCK_KEY_PREFIX,
   RESTORE_CURSOR_KEY_PREFIX,
   LOST_SWAP_KEY_PREFIX,
-  KEPT_RECEIVE_KEY_PREFIX,
   LOCKED_SEND_KEY_PREFIX,
 ];
 
@@ -77,15 +74,6 @@ const mergeRestored = (left: Restored, right: Restored): Restored => ({
   proofIds: [...left.proofIds, ...right.proofIds],
   amount: left.amount + right.amount,
 });
-
-/**
- * An HTTP error without a NUT code (429, a proxy's 403) says nothing about the
- * keyset, so it must not get the keyset skipped.
- */
-const classifyRestoreError = (mint: MintUrl, error: unknown) =>
-  error instanceof HttpResponseError && !(error instanceof MintOperationError)
-    ? new MintUnreachable({ mint, detail: error.message })
-    : classifyMintError(mint, error);
 
 /**
  * NUT-09 recovery of deterministic proofs from the seed. Per mint, unit, and
@@ -119,7 +107,7 @@ export class Restore extends Context.Service<Restore>()("linkshu/Restore", {
             start,
             keysetId,
           ),
-        catch: (error) => classifyRestoreError(mint, error),
+        catch: (error) => classifyUnlessVerdict(mint, error),
       }).pipe(
         Effect.flatMap((batch) => {
           const proofs = toDomainProofs(batch.proofs);

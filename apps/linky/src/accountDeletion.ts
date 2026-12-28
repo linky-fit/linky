@@ -253,7 +253,6 @@ const pendingPaymentPrefixes = [
   "linky.local.pendingAutoswapClaim.v1",
   "linky.linkshu.value.linkshu.pending",
   "linky.linkshu.value.linkshu.lostSwap.",
-  "linky.linkshu.value.linkshu.keptReceive.",
 ];
 
 export async function deleteAccount(registry: Registry) {

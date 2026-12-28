@@ -3,10 +3,7 @@ import type {
   StoredProof,
   TokenTransfer,
 } from "@linky-fit/linkshu";
-import {
-  isStoredCashuErrorTransient,
-  isStoredRejectionWithoutVerdict,
-} from "./cashuStoredError";
+import { isStoredCashuErrorTransient } from "./cashuStoredError";
 import { tokenProofsKey } from "./tokenText";
 
 /** A transfer the user is still waiting on: something can still happen to it. */
@@ -33,16 +30,14 @@ export const isShownDeferredReceive = (operation: StoredOperation): boolean =>
   isPendingDeferredReceive(operation) && operation.unit === "sat";
 
 /**
- * A receive a reload or crash cut short, or whose swap got no verdict from
- * the mint (`failed` with a transient error, or with a rejection an older
- * release recorded for one); receiving its text again resumes it.
+ * A receive a reload or crash cut short, or whose swap response was lost
+ * (`failed` with a transient error); receiving its text again resumes it.
  */
 export const isInterruptedReceive = (transfer: TokenTransfer): boolean =>
   transfer.kind === "receive" &&
   (transfer.status === "pending" ||
     (transfer.status === "failed" &&
-      (isStoredCashuErrorTransient(transfer.error) ||
-        isStoredRejectionWithoutVerdict(transfer.error))));
+      isStoredCashuErrorTransient(transfer.error)));
 
 /**
  * Tokens, by `tokenProofsKey`, a chat message shows as taken, which

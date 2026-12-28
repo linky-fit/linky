@@ -41,7 +41,8 @@ it("records a late token under the sender and request of its message while the p
 
   const Probe = (): null => {
     useDeferredReceiveRetry({
-      waitingCount: 0,
+      deferredCount: 0,
+      retryInterrupted: null,
       findTokenSource: (text) =>
         text === token
           ? {

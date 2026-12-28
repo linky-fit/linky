@@ -57,11 +57,6 @@ export interface LoadedWallet {
   secretAt?(keysetId: string, counter: number): string;
   readonly keyChain: Pick<KeyChain, "getKeysets" | "ensureKeysetKeys">;
   getMintInfo(): CashuMintInfo;
-  /**
-   * `forceRefresh` re-fetches the mint's info and keysets in place and binds
-   * the wallet to a keyset the mint still signs with.
-   */
-  loadMint(forceRefresh?: boolean): Promise<void>;
   prepareSwapToReceive(
     token: string,
     config?: ReceiveConfig,
@@ -165,18 +160,17 @@ const decodeKeysetId = Schema.decodeUnknownOption(KeysetId);
 export const boundKeysetId = (
   mint: MintUrl,
   wallet: LoadedWallet,
-): Effect.Effect<KeysetId, MintRejected> => {
-  const decoded = decodeKeysetId(wallet.keysetId);
-  return decoded._tag === "Some"
-    ? Effect.succeed(decoded.value)
-    : Effect.fail(
-        new MintRejected({
-          mint,
-          code: null,
-          detail: `wallet bound to non-hex keyset id "${wallet.keysetId}"`,
-        }),
-      );
-};
+): Effect.Effect<KeysetId, MintRejected> =>
+  Effect.try({
+    // With only inactive keysets cashu-ts loads for restore, but this getter throws.
+    try: () => KeysetId.make(wallet.keysetId),
+    catch: () =>
+      new MintRejected({
+        mint,
+        code: null,
+        detail: "mint has no usable active keyset",
+      }),
+  });
 
 /**
  * The package's error-classification rule (see `domain/errors.ts`): raw
@@ -211,26 +205,10 @@ export const classifyMintError = (
   return new MintRejected({ mint, code: null, detail });
 };
 
-/** Statuses with which a mint itself refuses a request it understood or does not serve. */
-const REFUSING_STATUSES = new Set([400, 404, 405, 410, 413, 422, 501]);
-
-/**
- * `classifyMintError` for a request whose loss would strand funds. An HTTP
- * answer without a NUT code comes from the mint's proxy (429, 403), or is a
- * 200 whose body broke off after the mint may have signed: neither is the
- * mint's verdict, so both stay `MintUnreachable` and are retried.
- */
-export const classifyUnlessVerdict = (
-  mint: MintUrl,
-  error: unknown,
-): MintUnreachable | MintRejected =>
-  error instanceof HttpResponseError &&
-  !(error instanceof MintOperationError) &&
-  !REFUSING_STATUSES.has(error.status)
-    ? new MintUnreachable({
-        mint,
-        detail: errorMessage(error, "unknown mint error"),
-      })
+/** A proxy error or a broken HTTP response cannot tell us whether the mint signed. */
+export const classifyUnlessVerdict = (mint: MintUrl, error: unknown) =>
+  error instanceof HttpResponseError && !(error instanceof MintOperationError)
+    ? new MintUnreachable({ mint, detail: error.message })
     : classifyMintError(mint, error);
 
 /**
@@ -283,47 +261,35 @@ export const makeWalletInstances = (
 ) => {
   const inFlight = new Map<string, Promise<LoadedWallet>>();
 
-  /** cashu-ts throws when the mint serves no keyset of the wallet's unit. */
-  const requireKeysets = (mint: MintUrl, wallet: LoadedWallet) =>
-    Effect.try({
-      try: () => listedKeysets(wallet),
-      catch: (error) => classifyMintError(mint, error),
-    });
-
-  const rejectForeignKeysets = (
-    mint: MintUrl,
-    wallet: LoadedWallet,
-    listed: ReadonlyArray<KeysetId>,
-  ) =>
-    Effect.flatMap(oldestByKeysets(listed), (proofs) => {
+  const rejectForeignKeysets = (mint: MintUrl, wallet: LoadedWallet) =>
+    Effect.gen(function* () {
+      // cashu-ts throws here when the mint serves only other units.
+      const listed = yield* Effect.try({
+        try: () => listedKeysets(wallet),
+        catch: (error) => classifyMintError(mint, error),
+      });
+      const proofs = yield* oldestByKeysets(listed);
       const foreign = foreignKeysetProof(mint, wallet, proofs);
-      return foreign === undefined
-        ? Effect.void
-        : Effect.fail(
-            new MintRejected({
-              mint,
-              code: null,
-              detail: `its keyset belongs to ${foreign.mint}`,
-              keysetOwner: foreign.mint,
-            }),
-          );
+      if (foreign !== undefined)
+        return yield* new MintRejected({
+          mint,
+          code: null,
+          detail: `its keyset belongs to ${foreign.mint}`,
+          keysetOwner: foreign.mint,
+        });
     });
 
   const awaitLoad = (
     mint: MintUrl,
     key: string,
     loading: Promise<LoadedWallet>,
-  ) =>
+  ): Effect.Effect<LoadedWallet, MintUnreachable | MintRejected> =>
     Effect.tryPromise({
       try: () => loading,
       catch: (error) => classifyMintError(mint, error),
     }).pipe(
-      Effect.flatMap((wallet) =>
-        Effect.map(requireKeysets(mint, wallet), (listed) => ({
-          wallet,
-          listed,
-        })),
-      ),
+      // Checked on cached loads too: proofs synced since may now own a keyset.
+      Effect.tap((wallet) => rejectForeignKeysets(mint, wallet)),
       Effect.onExit((exit) =>
         Exit.isSuccess(exit)
           ? Effect.void
@@ -338,18 +304,14 @@ export const makeWalletInstances = (
   const get = (
     mint: MintUrl,
     unit: CurrencyUnit,
+    refresh = false,
   ): Effect.Effect<LoadedWallet, MintUnreachable | MintRejected> =>
     Effect.suspend(() => {
       const key = `${mint}|${unit}`;
-      const cached = inFlight.get(key);
+      const cached = refresh ? undefined : inFlight.get(key);
       const loading = cached ?? load(mint, unit);
       if (cached === undefined) inFlight.set(key, loading);
-      // Checked on cached loads too: proofs synced since may now own a keyset.
       return awaitLoad(mint, key, loading).pipe(
-        Effect.tap(({ wallet, listed }) =>
-          rejectForeignKeysets(mint, wallet, listed),
-        ),
-        Effect.map(({ wallet }) => wallet),
         Effect.tap(() =>
           cached === undefined ? kv.set(seenMintKey(mint), mint) : Effect.void,
         ),

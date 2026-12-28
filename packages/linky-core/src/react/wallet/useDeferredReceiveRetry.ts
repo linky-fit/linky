@@ -23,8 +23,9 @@ const FIRST_RETRY_MS = 30_000;
 const MAX_RETRY_MS = 10 * 60_000;
 
 export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping {
-  /** Deferred and interrupted receives; the backoff timer runs only while there are some. */
-  waitingCount: number;
+  deferredCount: number;
+  /** Null unless an earlier receive was interrupted. Each retry takes its own turn in the wallet queue. */
+  retryInterrupted: (() => Promise<void>) | null;
   findTokenSource: FindTokenSource;
   reviewToken?: (receipt: ReviewToken) => boolean;
   runQueued: RunQueuedTask;
@@ -42,17 +43,13 @@ export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping 
 }
 
 /**
- * Receives tokens kept because their mint could not be used, and those a
- * receive on this device started without finishing: linkshu
- * `Receive.resumeDeferred` runs once startup network work may begin
- * (`useDeferredOnlineReady`), whenever the browser comes back online, and on
- * a backoff (30 s doubling to 10 min) while tokens wait. One pass
- * runs at a time, in the wallet queue like every other receive. Each token that
- * lands enters the history at once, before the pass waits on the next mint; one
- * overlay announces the pass's sat total; any other outcome reaches only the inspector.
+ * One pass on launch, reconnect and backoff (30 s doubling to 10 min).
+ * Deferred receives announce their combined sat total. An interrupted receive
+ * resumes through the ordinary receive flow with its own message and history.
  */
 export const useDeferredReceiveRetry = ({
-  waitingCount,
+  deferredCount,
+  retryInterrupted,
   findTokenSource,
   reviewToken,
   formatDisplayedAmountParts,
@@ -137,6 +134,7 @@ export const useDeferredReceiveRetry = ({
   // another pass.
   const announceReceivedRef = useLatest(announceReceived);
   const recordReceivedRef = useLatest(recordReceived);
+  const retryInterruptedRef = useLatest(retryInterrupted);
   const passRef = React.useRef<Promise<void> | null>(null);
   const resume = React.useMemo(() => {
     if (!onlineReady || resumeDeferredCashuReceives === null) return null;
@@ -149,6 +147,7 @@ export const useDeferredReceiveRetry = ({
         { background: true },
       )
         .then((results) => announceReceivedRef.current(results))
+        .then(() => retryInterruptedRef.current?.())
         .catch((error: unknown) => {
           reportAppLog({
             tag: "receive.resumeDeferredRejected",
@@ -167,13 +166,14 @@ export const useDeferredReceiveRetry = ({
     announceReceivedRef,
     onlineReady,
     recordReceivedRef,
+    retryInterruptedRef,
     resumeDeferredCashuReceives,
     runQueued,
   ]);
 
   useResumeOnLaunchAndOnline(resume, subscribeReconnect);
 
-  const hasWaiting = waitingCount > 0;
+  const hasWaiting = deferredCount > 0 || retryInterrupted !== null;
   React.useEffect(() => {
     if (!hasWaiting || resume === null) return;
     let cancelled = false;

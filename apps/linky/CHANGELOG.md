@@ -14,11 +14,11 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ### en-US
 
-- Receiving Cashu tokens is more reliable. A token interrupted by a crash, an outage or a busy mint finishes on its own.
+- Linky retries interrupted Cashu receives when the mint responds again.
 
 ### cs-CZ
 
-- Příjem Cashu tokenů je spolehlivější. Token přerušený pádem aplikace, výpadkem nebo přetíženým mintem se dokončí sám.
+- Jakmile mint znovu odpovídá, Linky zopakuje přerušený příjem Cashu tokenů.
 
 ## [26.12.5] - 2026-12-25
 
