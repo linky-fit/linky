@@ -76,6 +76,13 @@ export const loadWallet = async (
   if (fastCreator !== undefined) options.outputDataCreator = fastCreator;
   const mint = new args.Mint(args.mintUrl);
   const wallet: WalletWithProbe = new args.Wallet(mint, options);
+  const loadMint = wallet.loadMint.bind(wallet);
+  // cashu-ts keeps a rotated-out keyset bound, whose swaps the mint refuses.
+  wallet.loadMint = async (forceRefresh) => {
+    await loadMint(forceRefresh);
+    if (forceRefresh === true)
+      wallet.bindKeyset(wallet.keyChain.getCheapestKeyset().id);
+  };
   const native = nativeSecp256k1();
   if (native !== null) {
     const prepare = wallet.prepareSwapToReceive.bind(wallet);

@@ -136,6 +136,42 @@ describe("a receive cut short", () => {
     expect(await launch(storage).receive(token)).toBe("received");
     expect(await balance(storage)).toBe(5);
   });
+
+  it("comes back after its keyset was rotated out twice", async () => {
+    const { miniMint, storage, token } = setup();
+    miniMint.addKeyset();
+    miniMint.loseNextAnswer(SWAP);
+    await launch(storage).receive(token);
+    miniMint.addKeyset();
+
+    expect(await launch(storage).receive(token)).toBe("received");
+    expect(await balance(storage)).toBe(5);
+  });
+});
+
+describe("a mint that rotates its keyset while the app runs", () => {
+  it.each(["the old", "the new"])("still receives tokens of %s", async (of) => {
+    const { miniMint, storage, tokenOf } = setup();
+    const app = launch(storage);
+    expect(await app.receive(tokenOf("warm"))).toBe("received");
+    const next = miniMint.addKeyset();
+
+    const text = of === "the old" ? tokenOf("late") : tokenOf("late", next);
+    expect(await app.receive(text)).toBe("received");
+    expect(await balance(storage)).toBe(10);
+  });
+
+  it("receives a token it had deferred", async () => {
+    const { miniMint, storage, token, tokenOf } = setup();
+    const app = launch(storage);
+    await app.receive(tokenOf("warm"));
+    miniMint.onNext("/v1/checkstate", () => new Response("", { status: 503 }));
+    expect(await app.receive(token)).toBe("ReceiveDeferred");
+    miniMint.addKeyset();
+
+    expect(await app.resume()).toEqual(["received"]);
+    expect(await balance(storage)).toBe(10);
+  });
 });
 
 describe("a mint that serves no sat keyset", () => {

@@ -279,6 +279,14 @@ export const restoreLatestAttempt = (
   Effect.gen(function* () {
     const { counter, keysetId, mint, tokenText } = transfer;
     if (counter === null || keysetId === null || tokenText === null) return [];
+    // Planning the outputs needs the keys of a keyset rotated out since.
+    yield* Effect.tryPromise({
+      try: () => wallet.keyChain.ensureKeysetKeys(keysetId),
+      catch: (error) => classifyUnlessVerdict(mint, error),
+    }).pipe(
+      Effect.catchTag("MintRejected", () => Effect.void),
+      answerWithin(mint, "loading the attempt's keyset keys"),
+    );
     const preview = yield* prepareSwap(
       wallet,
       mint,
@@ -574,6 +582,15 @@ const decodeAgainst = (
     wallet.keyChain.getKeysets().map((keyset) => keyset.id),
   ) ?? decodeTokenText(tokenText);
 
+const refreshKeysets = (
+  wallet: LoadedWallet,
+  mint: MintUrl,
+): Effect.Effect<void, MintUnreachable | MintRejected> =>
+  Effect.tryPromise({
+    try: () => wallet.loadMint(true),
+    catch: (error) => classifyUnlessVerdict(mint, error),
+  }).pipe(answerWithin(mint, "refreshing the mint's keysets"));
+
 /**
  * The token's proofs, its short v2 keyset ids (v4 text) expanded against the
  * mint's keysets, refreshed once when they do not resolve. Without its
@@ -591,10 +608,7 @@ const decodeProofs = (
   Effect.gen(function* () {
     const cached = decodeAgainst(wallet, parsed.tokenText);
     if (cached !== null) return cached;
-    yield* Effect.tryPromise({
-      try: () => wallet.loadMint(true),
-      catch: (error) => classifyUnlessVerdict(parsed.mint, error),
-    }).pipe(answerWithin(parsed.mint, "refreshing the mint's keysets"));
+    yield* refreshKeysets(wallet, parsed.mint);
     const refreshed = decodeAgainst(wallet, parsed.tokenText);
     if (refreshed !== null) return refreshed;
     return yield* new TokenParseFailed({
@@ -617,18 +631,24 @@ const decodeInputs = (
   MintUnreachable | MintRejected | TokenParseFailed
 > =>
   Effect.tap(decodeProofs(wallet, parsed), (decoded) =>
-    Effect.tryPromise({
-      try: () => {
-        const named = new Set<string>(decoded.proofs.map((proof) => proof.id));
-        return Promise.all(
-          wallet.keyChain
-            .getKeysets()
-            .filter((keyset) => named.has(keyset.id))
-            .map((keyset) => wallet.keyChain.ensureKeysetKeys(keyset.id)),
-        );
-      },
-      catch: (error) => classifyUnlessVerdict(parsed.mint, error),
-    }).pipe(answerWithin(parsed.mint, "loading the token's keyset keys")),
+    Effect.gen(function* () {
+      const named = new Set<string>(decoded.proofs.map((proof) => proof.id));
+      const listed = () =>
+        wallet.keyChain.getKeysets().filter((keyset) => named.has(keyset.id));
+      // A keyset the mint introduced since the wallet was loaded. A mint that
+      // does not answer is left to the state check, which defers the token.
+      if (listed().length < named.size)
+        yield* Effect.ignore(refreshKeysets(wallet, parsed.mint));
+      yield* Effect.tryPromise({
+        try: () =>
+          Promise.all(
+            listed().map((keyset) =>
+              wallet.keyChain.ensureKeysetKeys(keyset.id),
+            ),
+          ),
+        catch: (error) => classifyUnlessVerdict(parsed.mint, error),
+      }).pipe(answerWithin(parsed.mint, "loading the token's keyset keys"));
+    }),
   );
 
 /**
@@ -1286,6 +1306,38 @@ const receiveParsed = (
     );
   });
 
+/** NUT codes for a keyset the mint does not know (any more) or no longer signs with. */
+const isStaleKeyset = (error: ReceiveError): boolean =>
+  error._tag === "MintRejected" &&
+  (error.code === 12001 || error.code === 12002);
+
+/**
+ * `receiveParsed`, repeated once with the mint's current keysets when it
+ * rotated the wallet's keyset out since the wallet was loaded. Taken outside
+ * the counter lock, which is held per keyset.
+ */
+const receiveAcrossRotation = (
+  ctx: ReceiveContext,
+  parsed: ReceivableToken,
+  origin: Origin,
+): Effect.Effect<ReceiveReceipt, ReceiveError> =>
+  receiveParsed(ctx, parsed, origin).pipe(
+    Effect.catchIf(isStaleKeyset, () =>
+      Effect.gen(function* () {
+        const wallet = yield* loadReceivingWallet(ctx, parsed);
+        yield* refreshKeysets(wallet, parsed.mint);
+        // The first pass handed the deferral over to its receive.
+        const handedOver =
+          origin._tag === "deferred" && (yield* Ref.get(origin.recorded));
+        return yield* receiveParsed(
+          ctx,
+          parsed,
+          handedOver ? { _tag: "fresh", automatic: false } : origin,
+        );
+      }),
+    ),
+  );
+
 const receiveFrom = (
   ctx: ReceiveContext,
   text: string,
@@ -1298,7 +1350,9 @@ const receiveFrom = (
       ctx.unlockingKey ?? null,
     );
     return locked === null
-      ? receiveParsed(ctx, parsed, origin).pipe(withReceiveLock(ctx.kv, parsed))
+      ? receiveAcrossRotation(ctx, parsed, origin).pipe(
+          withReceiveLock(ctx.kv, parsed),
+        )
       : Effect.fail(locked);
   });
 

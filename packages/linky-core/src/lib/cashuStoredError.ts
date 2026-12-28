@@ -123,12 +123,13 @@ export const isStoredCashuErrorTransient = (stored: unknown): boolean =>
 /**
  * True for a stored `MintRejected` that need not be the mint's verdict on the
  * token: releases before 26.12.6 recorded a proxy's 429 and a broken-off
- * answer without a NUT code.
+ * answer without a NUT code, and a keyset rotated out meanwhile as 12001 or 12002.
  */
 export const isStoredRejectionWithoutVerdict = (stored: unknown): boolean => {
   const error = parseStoredError(stored);
   if (error === null || Reflect.get(error, "_tag") !== "MintRejected")
     return false;
   if (typeof Reflect.get(error, "keysetOwner") === "string") return false;
-  return Reflect.get(error, "code") === null;
+  const code: unknown = Reflect.get(error, "code");
+  return code === null || code === 12001 || code === 12002;
 };

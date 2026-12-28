@@ -72,6 +72,10 @@ When the state check reports the token spent, the outputs of the latest attempt 
 
 The package runs no resumer for `receive` operations. On launch, receive the text of every `pending` receive in `Tokens.transfers` again.
 
+## Keyset rotation
+
+When the mint refuses the swap because it rotated out the keyset the wallet was loaded with (12001, 12002), or the token names a keyset the wallet does not list, the package refreshes the mint's keysets and receives once more.
+
 ## Two devices receiving the same token
 
 Two devices receiving the same token share one operation id derived from the text. The state check usually stops the second device with `TokenAlreadySpent` before it writes anything. Dedup runs again after the check to catch a receive that synced while the mint answered.

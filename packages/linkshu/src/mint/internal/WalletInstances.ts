@@ -57,7 +57,10 @@ export interface LoadedWallet {
   secretAt?(keysetId: string, counter: number): string;
   readonly keyChain: Pick<KeyChain, "getKeysets" | "ensureKeysetKeys">;
   getMintInfo(): CashuMintInfo;
-  /** `forceRefresh` re-fetches the mint's info and keysets in place. */
+  /**
+   * `forceRefresh` re-fetches the mint's info and keysets in place and binds
+   * the wallet to a keyset the mint still signs with.
+   */
   loadMint(forceRefresh?: boolean): Promise<void>;
   prepareSwapToReceive(
     token: string,
