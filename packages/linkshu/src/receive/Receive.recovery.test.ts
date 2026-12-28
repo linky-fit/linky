@@ -1,4 +1,9 @@
-import { getEncodedToken, Mint, Wallet } from "@cashu/cashu-ts";
+import {
+  createP2PKsecret,
+  getEncodedToken,
+  Mint,
+  Wallet,
+} from "@cashu/cashu-ts";
 import { Effect, Layer, Result } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
@@ -64,6 +69,8 @@ const launch = (storage: Storage) => {
       ).then((result) =>
         Result.isSuccess(result) ? "received" : result.failure._tag,
       ),
+    keep: (text: string) =>
+      run(Effect.flatMap(Receive, (receive) => receive.keep(text))),
     resume: () =>
       run(Effect.flatMap(Receive, (receive) => receive.resumeDeferred())).then(
         (results) => results.map(({ status }) => status),
@@ -131,6 +138,15 @@ describe("a receive cut short", () => {
     expect(await balance(storage)).toBe(5);
   });
 
+  it("is received by a pass when it was only kept", async () => {
+    const { storage, token } = setup();
+    await launch(storage).keep(`cashu:${token}`);
+
+    expect(await launch(storage).resume()).toEqual(["received"]);
+    expect(await balance(storage)).toBe(5);
+    expect(await launch(storage).resume()).toEqual([]);
+  });
+
   it("is not kept once the mint gave its verdict", async () => {
     const { miniMint, storage, token } = setup();
     miniMint.onNext(SWAP, () => nutError(10003, "proof verification failed"));
@@ -153,6 +169,23 @@ describe("a receive cut short", () => {
     );
 
     expect(await launch(storage).resume()).toEqual([]);
+    expect(await keptCount(storage)).toBe(0);
+  });
+
+  it("does not keep a token locked to another key", async () => {
+    const { miniMint, keyset, storage } = setup();
+    const [proof] = miniMint.issue(keyset, [4], "locked");
+    if (proof === undefined) throw new Error("no proof");
+    const locked = getEncodedToken({
+      mint: MINT,
+      unit: "sat",
+      proofs: [{ ...proof, secret: createP2PKsecret("02" + "ab".repeat(32)) }],
+    });
+    const app = launch(storage);
+    await app.keep(locked);
+    expect(await keptCount(storage)).toBe(1);
+
+    expect(await app.receive(locked)).toBe("TokenLocked");
     expect(await keptCount(storage)).toBe(0);
   });
 

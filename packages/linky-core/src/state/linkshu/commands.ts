@@ -198,6 +198,12 @@ export interface CashuEnvelopes {
   ) => Promise<Result.Result<EnvelopeReleased, EnvelopeReleaseError>>;
 }
 
+/**
+ * Keeps a token on this device until a receive of it settles (linkshu
+ * `Receive.keep`); resolves once it is stored.
+ */
+export type KeepCashuToken = (text: string) => Promise<void>;
+
 /** Retries tokens kept for an unreachable mint (linkshu `Receive.resumeDeferred`). */
 export type ResumeDeferredCashuReceives = (
   /** Called as each token settles, before the next one is tried. */
@@ -532,6 +538,9 @@ const makeLinkshuCommands = (
       ),
     );
   };
+
+  const keepCashuToken: KeepCashuToken = (text) =>
+    run(Effect.flatMap(Receive, (receive) => receive.keep(text)));
 
   const resumeDeferredCashuReceives: ResumeDeferredCashuReceives = (onResult) =>
     run(
@@ -1010,6 +1019,7 @@ const makeLinkshuCommands = (
     restoreCashuTokens,
     reclaimCashuTokens,
     resolveAutoswapSource,
+    keepCashuToken,
     resumeDeferredCashuReceives,
     resumePendingCashuAutoswapClaims,
     resumePendingCashuMelts,

@@ -19,7 +19,12 @@ import {
   receiveDraft,
 } from "./internal/acceptFlow";
 import type { DeferredOperation, ReceiveContext } from "./internal/acceptFlow";
-import { dropKept, findKept, loadKept } from "./internal/keptReceive";
+import {
+  dropKept,
+  findKept,
+  keepReceive,
+  loadKept,
+} from "./internal/keptReceive";
 
 const encodeStoredError = Schema.encodeSync(
   Schema.fromJsonString(ReceiveError),
@@ -78,6 +83,19 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
           {},
           redactReceipt,
         ),
+      );
+
+    /**
+     * Keeps the text's token on this device until a receive of it settles,
+     * so a caller that queues the receive loses nothing to a crash before it
+     * starts; `resumeDeferred` receives it otherwise. Text without a token is
+     * left to `receive`, which says what is wrong with it.
+     */
+    const keep = (text: string): Effect.Effect<void> =>
+      parseReceivable(text).pipe(
+        Effect.flatMap(({ tokenText }) => keepReceive(ctx.kv, tokenText)),
+        Effect.ignore,
+        inspectOperationWith(ctx.inspector, "receive.keep", {}, () => null),
       );
 
     /** Resumes a kept token; null unless it was received. */
@@ -257,7 +275,7 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
         ),
       );
 
-    return { receive, resumeDeferred } as const;
+    return { receive, keep, resumeDeferred } as const;
   }),
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);

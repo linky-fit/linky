@@ -386,6 +386,7 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     mintInfoByUrl,
     navigate: navigation.afterTokenSaved,
     reviewToken,
+    keepCashuToken: commands?.keepCashuToken ?? null,
     receiveCashuToken: commands?.receiveCashuToken ?? null,
     refreshMintInfo,
     rememberCashuTokenKnown,

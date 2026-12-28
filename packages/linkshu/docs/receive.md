@@ -72,6 +72,10 @@ When the state check reports the token spent, the outputs of the latest attempt 
 
 `resumeDeferred` also resumes every receive this device started and could not finish: the journal keeps its text until a receive of it ends with anything but `MintUnreachable` or `CounterLockTimeout`. It reports such a receive only when it was `received`. Receives another device left `pending` are not in the journal: on launch, receive the text of every `pending` receive in `Tokens.transfers` again.
 
+### Keeping a token before its receive starts
+
+A receive writes nothing before step 2, so a text that waits in a caller's queue is lost with the process. When it may be the only copy, such as a pasted one, call `keep(text)` first and drop your own copy once it resolves. The token joins the journal; the next `resumeDeferred` receives it if the queued `receive` never ran. Text without a token is ignored, and `receive` then says what is wrong with it.
+
 ## Keyset rotation
 
 When the mint refuses the swap because it rotated out the keyset the wallet was loaded with (12001, 12002), or the token names a keyset the wallet does not list, the package refreshes the mint's keysets and receives once more.
