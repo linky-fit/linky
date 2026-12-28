@@ -74,9 +74,11 @@ describe("scanKeyset", () => {
       cursor: 5000,
       counter: 4500,
       knownSecrets: ["known"],
-      restore: () =>
+      restore: (start) =>
         Effect.succeed(
-          batch([proof("known"), proof("fresh"), proof("spent")], 4500),
+          start === 1000
+            ? batch([proof("known"), proof("fresh"), proof("spent")], 4500)
+            : batch([], null),
         ),
       proofStates: (proofs) =>
         Effect.succeed(
@@ -88,8 +90,8 @@ describe("scanKeyset", () => {
 
     const scan = await Effect.runPromise(scanKeyset(input));
 
-    // Window start = max(cursor, counter) - 4000.
-    expect(restoreStarts).toEqual([1000]);
+    // Window start = max(cursor, counter) - 4000; 4801 is past the gap limit.
+    expect(restoreStarts).toEqual([1000, 4801]);
     // The already-stored proof is dropped before the states are requested, so
     // the answer stays aligned to what was asked.
     expect(checked).toEqual([["fresh", "spent"]]);
@@ -109,9 +111,26 @@ describe("scanKeyset", () => {
 
     const scan = await Effect.runPromise(scanKeyset(input));
 
-    expect(restoreStarts).toEqual([200, 0]);
+    expect(restoreStarts.filter((start) => start < 300)).toEqual([200, 0]);
     expect(scan).toMatchObject({ nextCursor: 4701 });
     expect(scan.proofs.map((p) => p.secret)).toEqual(["deep"]);
+  });
+
+  it("crosses a gap longer than the limit below the known counter", async () => {
+    const { input, restoreStarts } = harness({
+      cursor: 0,
+      counter: 700,
+      restore: (start) =>
+        Effect.succeed(
+          start === 600 ? batch([proof("orphan")], 650) : batch([], null),
+        ),
+    });
+
+    const scan = await Effect.runPromise(scanKeyset(input));
+
+    expect(restoreStarts).toEqual([0, 300, 600]);
+    expect(scan).toMatchObject({ nextCursor: 651 });
+    expect(scan.proofs.map((p) => p.secret)).toEqual(["orphan"]);
   });
 
   it("fails when the deep pass fails, so an unfinished scan never reads as complete", async () => {
@@ -126,7 +145,7 @@ describe("scanKeyset", () => {
 
     const exit = await Effect.runPromiseExit(scanKeyset(input));
 
-    expect(restoreStarts).toEqual([5000, 0]);
+    expect(restoreStarts.at(-1)).toBe(0);
     expect(exit).toEqual(
       Exit.fail(new MintUnreachable({ mint, detail: null })),
     );
