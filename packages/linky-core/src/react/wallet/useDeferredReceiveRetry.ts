@@ -23,8 +23,8 @@ const FIRST_RETRY_MS = 30_000;
 const MAX_RETRY_MS = 10 * 60_000;
 
 export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping {
-  /** Pending deferred receives; the backoff timer runs only while there are some. */
-  deferredCount: number;
+  /** Deferred and interrupted receives; the backoff timer runs only while there are some. */
+  waitingCount: number;
   findTokenSource: FindTokenSource;
   reviewToken?: (receipt: ReviewToken) => boolean;
   runQueued: RunQueuedTask;
@@ -42,19 +42,17 @@ export interface UseDeferredReceiveRetryParams extends ReceivingMintBookkeeping 
 }
 
 /**
- * Receives tokens kept because their mint could not be used: linkshu
+ * Receives tokens kept because their mint could not be used, and those a
+ * receive on this device started without finishing: linkshu
  * `Receive.resumeDeferred` runs once startup network work may begin
  * (`useDeferredOnlineReady`), whenever the browser comes back online, and on
- * a backoff (30 s doubling to 10 min) while deferrals stay pending. One pass
+ * a backoff (30 s doubling to 10 min) while tokens wait. One pass
  * runs at a time, in the wallet queue like every other receive. Each token that
  * lands enters the history at once, before the pass waits on the next mint; one
- * overlay announces the pass's sat total; any other outcome reaches only the inspector (a swap that failed
- * transiently leaves a failed receive, which the next launch resumes as
- * quietly: chat auto-accept when a message carries the token, and
- * `useInterruptedReceiveRecovery` otherwise).
+ * overlay announces the pass's sat total; any other outcome reaches only the inspector.
  */
 export const useDeferredReceiveRetry = ({
-  deferredCount,
+  waitingCount,
   findTokenSource,
   reviewToken,
   formatDisplayedAmountParts,
@@ -175,9 +173,9 @@ export const useDeferredReceiveRetry = ({
 
   useResumeOnLaunchAndOnline(resume, subscribeReconnect);
 
-  const hasDeferred = deferredCount > 0;
+  const hasWaiting = waitingCount > 0;
   React.useEffect(() => {
-    if (!hasDeferred || resume === null) return;
+    if (!hasWaiting || resume === null) return;
     let cancelled = false;
     let delay = FIRST_RETRY_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -194,5 +192,5 @@ export const useDeferredReceiveRetry = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [hasDeferred, resume]);
+  }, [hasWaiting, resume]);
 };

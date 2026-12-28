@@ -86,7 +86,7 @@ Rules shared by all three:
 
 Each operation guide states what its resumer does per mint answer.
 
-`Receive.resumeDeferred` follows the first two rules for tokens kept because their mint could not be used ([receive.md](./receive.md#deferred-receives)): one `DeferredReceiveResult` per deferral, which stays `pending` until the mint answers.
+`Receive.resumeDeferred` follows the first two rules for tokens kept because their mint could not be used ([receive.md](./receive.md#deferred-receives)): one `DeferredReceiveResult` per deferral, which stays `pending` until the mint answers. It also finishes the receives this device started ([receive.md](./receive.md#resuming-an-unfinished-receive)).
 
 ## Effect specifics
 

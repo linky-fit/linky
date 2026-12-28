@@ -81,6 +81,8 @@ import {
 import { ReceiveError, ReceiveReceipt } from "../domain";
 import type { ReceiveDraft } from "../domain";
 import type { P2pkUnlockingKey } from "../../domain/p2pk";
+import { dropKept, findKept, isSameSlot, keepReceive } from "./keptReceive";
+import type { OutputSlot } from "./keptReceive";
 import { lockedAgainst } from "./locks";
 
 const MAX_SWAP_ATTEMPTS = 5;
@@ -326,6 +328,9 @@ export const restoreLatestAttempt = (
     return slotOwned || bookedElsewhere ? [] : restored.proofs;
   });
 
+const advertisesStateCheck = (wallet: LoadedWallet): boolean =>
+  wallet.getMintInfo().isSupported(7).supported;
+
 const unanswered = (mint: MintUrl): MintUnreachable =>
   new MintUnreachable({
     mint,
@@ -362,7 +367,8 @@ const answeredStates = (
 /**
  * Restored proofs the inventory still lacks and the mint reports unspent, so
  * a crash between storing them and closing the transfer cannot import them
- * twice.
+ * twice. A mint without NUT-07 can't confirm them; they are kept, since
+ * nothing else would ever bring them back.
  */
 const unstoredUnspent = (
   ctx: ReceiveContext,
@@ -375,6 +381,7 @@ const unstoredUnspent = (
     const unstored = proofs.filter((proof) => !known.has(proof.secret));
     const decoded = toDomainProofs(unstored);
     if (decoded === null) return yield* malformedSwapProofs(mint);
+    if (!advertisesStateCheck(wallet)) return unstored;
     const { unspent } = yield* answeredStates(wallet, mint, decoded).pipe(
       // The mint did sign these, so a failed check is worth a retry.
       Effect.mapError(({ detail }) => new MintUnreachable({ mint, detail })),
@@ -434,6 +441,8 @@ interface AcceptedToken {
   readonly proofIds: ReceiveReceipt["proofIds"];
   readonly tokenText: TokenText;
   readonly amount: Amount;
+  /** Where the mint signed them, when that is not the transfer's own slot. */
+  readonly slot?: OutputSlot;
 }
 
 /**
@@ -446,17 +455,14 @@ const finishFromRestore = (
   parsed: ReceivableToken,
   /** Asked only once the slot restored something. */
   tokenSpent: Effect.Effect<boolean, MintUnreachable | MintRejected>,
-  transfer: StoredOperation | null,
+  transfer: StoredOperation,
   reason: string,
 ): Effect.Effect<AcceptedToken | null, MintUnreachable | MintRejected> =>
   Effect.gen(function* () {
-    const restored =
-      transfer === null
-        ? []
-        : yield* restoreLatestAttempt(ctx, wallet, transfer).pipe(
-            // A mint that will not restore leaves nothing to recover from.
-            Effect.catchTag("MintRejected", () => Effect.succeed([])),
-          );
+    const restored = yield* restoreLatestAttempt(ctx, wallet, transfer).pipe(
+      // A mint that will not restore leaves nothing to recover from.
+      Effect.catchTag("MintRejected", () => Effect.succeed([])),
+    );
     if (restored.length === 0 || !(yield* tokenSpent)) return null;
     const fresh = yield* unstoredUnspent(ctx, wallet, parsed.mint, restored);
     return yield* keepSigned(ctx, parsed, restored, fresh, reason);
@@ -484,19 +490,116 @@ const swapAndKeep = (
       (counter) =>
         transfer === null
           ? Effect.void
-          : patchOperation(
-              ctx,
-              transfer,
-              { keysetId: scope.keysetId, counter },
-              reason,
+          : Effect.andThen(
+              transfer.kind === "receive"
+                ? keepReceive(ctx.kv, parsed.tokenText, {
+                    keysetId: scope.keysetId,
+                    counter,
+                  })
+                : Effect.void,
+              patchOperation(
+                ctx,
+                transfer,
+                { keysetId: scope.keysetId, counter },
+                reason,
+              ),
             ),
       startAt,
     );
     return yield* keepSigned(ctx, parsed, swapped, swapped, reason);
   });
 
-const advertisesStateCheck = (wallet: LoadedWallet): boolean =>
-  wallet.getMintInfo().isSupported(7).supported;
+/** Every slot a swap of the token may have been signed at, newest first. */
+const slotsOf = (
+  ctx: ReceiveContext,
+  transfer: StoredOperation,
+  tokenText: TokenText,
+): Effect.Effect<ReadonlyArray<OutputSlot>> =>
+  Effect.map(findKept(ctx.kv, tokenText), (kept) => {
+    const own = [...(kept?.attempts ?? [])].reverse();
+    const { keysetId, counter } = transfer;
+    if (keysetId === null || counter === null) return own;
+    const stored = { keysetId, counter };
+    return own.some((slot) => isSameSlot(slot, stored))
+      ? own
+      : [...own, stored];
+  });
+
+/** `finishFromRestore` over each slot of `slotsOf` until one holds the outputs. */
+const finishFromSlots = (
+  ctx: ReceiveContext,
+  wallet: LoadedWallet,
+  parsed: ReceivableToken,
+  tokenSpent: Effect.Effect<boolean, MintUnreachable | MintRejected>,
+  transfer: StoredOperation,
+  reason: string,
+): Effect.Effect<AcceptedToken | null, MintUnreachable | MintRejected> =>
+  Effect.gen(function* () {
+    for (const slot of yield* slotsOf(ctx, transfer, parsed.tokenText)) {
+      const finished = yield* finishFromRestore(
+        ctx,
+        wallet,
+        parsed,
+        tokenSpent,
+        new StoredOperation({ ...transfer, ...slot }),
+        reason,
+      );
+      if (finished !== null) return { ...finished, slot };
+    }
+    return null;
+  });
+
+/**
+ * Swaps a receive under the caller's counter lock. An earlier attempt whose
+ * answer was lost is repeated for the same outputs, so a first request still
+ * on its way signs what this one asks for. A mint that then calls the token
+ * spent or the outputs signed may be describing this device's own swap, so
+ * its recorded slots are searched before the answer is believed.
+ */
+const swapReceive = (
+  ctx: ReceiveContext,
+  wallet: LoadedWallet,
+  scope: CounterScope,
+  parsed: ReceivableToken,
+  inputs: ReadonlyArray<Proof>,
+  transfer: StoredOperation,
+  reason: string,
+): Effect.Effect<AcceptedToken, AcceptFailure> =>
+  Effect.gen(function* () {
+    const swapFrom = (slot: number | null) =>
+      Effect.result(
+        swapAndKeep(ctx, wallet, scope, parsed, transfer, reason, slot),
+      );
+    const ownSwap = (error: AcceptFailure) =>
+      finishFromSlots(
+        ctx,
+        wallet,
+        parsed,
+        error._tag === "TokenAlreadySpent"
+          ? Effect.succeed(true)
+          : advertisesStateCheck(wallet)
+            ? isTokenSpent(wallet, parsed.mint, inputs)
+            : Effect.succeed(false),
+        transfer,
+        reason,
+      );
+    const kept = yield* findKept(ctx.kv, parsed.tokenText);
+    const earlier = kept?.attempts.at(-1);
+    const repeated =
+      earlier?.keysetId === scope.keysetId ? earlier.counter : null;
+    let outcome = yield* swapFrom(repeated);
+    if (Result.isSuccess(outcome)) return outcome.success;
+    if (repeated !== null && isRecoverableOutputCollision(outcome.failure)) {
+      const own = yield* ownSwap(outcome.failure);
+      if (own !== null) return own;
+      // Signed for another device on the seed, so the earlier attempt can never run.
+      outcome = yield* swapFrom(null);
+      if (Result.isSuccess(outcome)) return outcome.success;
+    }
+    const error = outcome.failure;
+    if (isTransient(error)) return yield* error;
+    return (yield* ownSwap(error)) ?? (yield* error);
+  });
 
 /**
  * Takes a send back under the caller's counter lock. An earlier attempt whose
@@ -1102,6 +1205,7 @@ const completeReceive = (
         feePaid: NonNegativeAmount.make(
           Math.max(0, transfer.amount - accepted.amount),
         ),
+        ...accepted.slot,
       },
       reason,
     ),
@@ -1212,14 +1316,17 @@ const receiveParsed = (
         if (states !== null && states.spent.size > 0) {
           // While the mint answered, a receive of this text may have synced in.
           const { reopened } = yield* dedup(ctx, parsed, decoded, origin);
-          const finished = yield* finishFromRestore(
-            ctx,
-            wallet,
-            parsed,
-            Effect.succeed(states.spent.size === decoded.proofs.length),
-            reopened,
-            reason,
-          );
+          const finished =
+            reopened === null
+              ? null
+              : yield* finishFromSlots(
+                  ctx,
+                  wallet,
+                  parsed,
+                  Effect.succeed(states.spent.size === decoded.proofs.length),
+                  reopened,
+                  reason,
+                );
           if (finished === null || reopened === null) {
             return yield* new TokenAlreadySpent({ mint: parsed.mint });
           }
@@ -1248,8 +1355,16 @@ const receiveParsed = (
                 reason,
               )
             : // Unspent at the mint, so no earlier attempt of this receive
-              // reached it; without NUT-07 nothing could prove that one did.
-              swapAndKeep(ctx, wallet, scope, parsed, transfer, reason),
+              // reached it; without NUT-07 the swap itself finds out.
+              swapReceive(
+                ctx,
+                wallet,
+                scope,
+                parsed,
+                decoded.proofs,
+                transfer,
+                reason,
+              ),
         );
         if (Result.isFailure(accepted)) {
           const error = accepted.failure;
@@ -1338,6 +1453,10 @@ const receiveAcrossRotation = (
     ),
   );
 
+/** Whether trying the same receive again may still bring the token in. */
+const isWorthRetrying = (error: ReceiveError): boolean =>
+  error._tag === "MintUnreachable" || error._tag === "CounterLockTimeout";
+
 const receiveFrom = (
   ctx: ReceiveContext,
   text: string,
@@ -1351,6 +1470,12 @@ const receiveFrom = (
     );
     return locked === null
       ? receiveAcrossRotation(ctx, parsed, origin).pipe(
+          Effect.tap(() => dropKept(ctx.kv, parsed.tokenText)),
+          Effect.tapError((error) =>
+            isWorthRetrying(error)
+              ? Effect.void
+              : dropKept(ctx.kv, parsed.tokenText),
+          ),
           withReceiveLock(ctx.kv, parsed),
         )
       : Effect.fail(locked);
