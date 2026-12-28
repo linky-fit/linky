@@ -258,8 +258,19 @@ export const makeWalletInstances = (
 ) => {
   const inFlight = new Map<string, Promise<LoadedWallet>>();
 
-  const rejectForeignKeysets = (mint: MintUrl, wallet: LoadedWallet) =>
-    Effect.flatMap(oldestByKeysets(listedKeysets(wallet)), (proofs) => {
+  /** cashu-ts throws when the mint serves no keyset of the wallet's unit. */
+  const requireKeysets = (mint: MintUrl, wallet: LoadedWallet) =>
+    Effect.try({
+      try: () => listedKeysets(wallet),
+      catch: (error) => classifyMintError(mint, error),
+    });
+
+  const rejectForeignKeysets = (
+    mint: MintUrl,
+    wallet: LoadedWallet,
+    listed: ReadonlyArray<KeysetId>,
+  ) =>
+    Effect.flatMap(oldestByKeysets(listed), (proofs) => {
       const foreign = foreignKeysetProof(mint, wallet, proofs);
       return foreign === undefined
         ? Effect.void
@@ -277,11 +288,17 @@ export const makeWalletInstances = (
     mint: MintUrl,
     key: string,
     loading: Promise<LoadedWallet>,
-  ): Effect.Effect<LoadedWallet, MintUnreachable | MintRejected> =>
+  ) =>
     Effect.tryPromise({
       try: () => loading,
       catch: (error) => classifyMintError(mint, error),
     }).pipe(
+      Effect.flatMap((wallet) =>
+        Effect.map(requireKeysets(mint, wallet), (listed) => ({
+          wallet,
+          listed,
+        })),
+      ),
       Effect.onExit((exit) =>
         Exit.isSuccess(exit)
           ? Effect.void
@@ -304,7 +321,10 @@ export const makeWalletInstances = (
       if (cached === undefined) inFlight.set(key, loading);
       // Checked on cached loads too: proofs synced since may now own a keyset.
       return awaitLoad(mint, key, loading).pipe(
-        Effect.tap((wallet) => rejectForeignKeysets(mint, wallet)),
+        Effect.tap(({ wallet, listed }) =>
+          rejectForeignKeysets(mint, wallet, listed),
+        ),
+        Effect.map(({ wallet }) => wallet),
         Effect.tap(() =>
           cached === undefined ? kv.set(seenMintKey(mint), mint) : Effect.void,
         ),
