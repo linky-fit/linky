@@ -32,7 +32,6 @@ interface UseCashuMessageAutoAcceptParams {
     tokenRaw: string;
   } | null;
   isCashuTokenKnownAny: (tokenRaw: string) => boolean;
-  isCashuTokenStored: (tokenRaw: string) => boolean;
   /** Device storage holding the messages whose token was resolved. */
   kv: KeyValueStorage;
   /** Holds until the account is hydrated, so synced wallet history is already here. */
@@ -76,7 +75,6 @@ export const useCashuMessageAutoAccept = ({
   chatMessages,
   getCashuTokenMessageInfo,
   isCashuTokenKnownAny,
-  isCashuTokenStored,
   kv,
   nostrBootstrapReady,
   nostrMessagesRecent,
@@ -117,7 +115,6 @@ export const useCashuMessageAutoAccept = ({
         autoAcceptedChatMessageIdsRef.current.add(key);
         if (!info.isValid) continue;
         if (isCashuTokenKnownAny(info.tokenRaw)) continue;
-        if (isCashuTokenStored(info.tokenRaw)) continue;
 
         const contactId = message.contactId.trim();
         const requestId =
@@ -144,7 +141,6 @@ export const useCashuMessageAutoAccept = ({
       autoAcceptedChatMessageIdsRef,
       getCashuTokenMessageInfo,
       isCashuTokenKnownAny,
-      isCashuTokenStored,
       kv,
       messagesByContactId,
       saveCashuFromText,

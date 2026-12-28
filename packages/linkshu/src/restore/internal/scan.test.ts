@@ -105,14 +105,17 @@ describe("scanKeyset", () => {
       counter: 4200,
       restore: (start) =>
         start === 0
-          ? Effect.succeed(batch([proof("deep")], 4700))
+          ? Effect.succeed(batch([proof("deep")], 100))
           : Effect.succeed(batch([], null)),
     });
 
     const scan = await Effect.runPromise(scanKeyset(input));
 
-    expect(restoreStarts.filter((start) => start < 300)).toEqual([200, 0]);
-    expect(scan).toMatchObject({ nextCursor: 4701 });
+    expect(restoreStarts).toEqual([
+      ...Array.from({ length: 14 }, (_, i) => 200 + 300 * i),
+      0,
+    ]);
+    expect(scan).toMatchObject({ nextCursor: 101 });
     expect(scan.proofs.map((p) => p.secret)).toEqual(["deep"]);
   });
 
@@ -140,12 +143,12 @@ describe("scanKeyset", () => {
       restore: (start) =>
         start === 0
           ? new MintUnreachable({ mint, detail: null })
-          : Effect.succeed(batch([], 4900)),
+          : Effect.succeed(batch([], 8900)),
     });
 
     const exit = await Effect.runPromiseExit(scanKeyset(input));
 
-    expect(restoreStarts.at(-1)).toBe(0);
+    expect(restoreStarts).toEqual([5000, 0]);
     expect(exit).toEqual(
       Exit.fail(new MintUnreachable({ mint, detail: null })),
     );

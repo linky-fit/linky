@@ -74,11 +74,11 @@ export const ReceiveError = Schema.Union([
 ]);
 export type ReceiveError = typeof ReceiveError.Type;
 
-/** What `resumeDeferred` did with one `deferredReceive` or unfinished receive. */
+/** What `resumeDeferred` did with one `deferredReceive` operation. */
 export class DeferredReceiveResult extends Schema.Class<DeferredReceiveResult>(
   "DeferredReceiveResult",
 )({
-  /** The `deferredReceive` operation; the `receive` when an unfinished one was brought in. */
+  /** The `deferredReceive` operation. */
   operationId: OperationId,
   mint: MintUrl,
   unit: CurrencyUnit,

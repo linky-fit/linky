@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Ref, Result, Schema, Struct } from "effect";
-import type { CurrencyUnit, MintUrl, TokenText } from "../domain/primitives";
+import type { MintUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { inspectOperationWith, redactReceipt } from "../internal/operations";
 import { WalletInstances } from "../mint/internal/WalletInstances";
@@ -7,24 +7,19 @@ import { KeyValueStore } from "../ports/KeyValueStore";
 import { OperationStore } from "../ports/OperationStore";
 import type { OperationPatch } from "../ports/OperationStore";
 import { ProofStore } from "../ports/ProofStore";
-import { sat } from "../internal/units";
-import { parseTokenText } from "../token/codec";
-import { DeferredReceiveResult, ReceiveDraft, ReceiveError } from "./domain";
-import type { ReceiveReceipt, ReceiveUnlockOptions } from "./domain";
+import { DeferredReceiveResult, ReceiveError } from "./domain";
+import type {
+  ReceiveDraft,
+  ReceiveReceipt,
+  ReceiveUnlockOptions,
+} from "./domain";
 import {
   closeDeferral,
   isPendingDeferral,
-  parseReceivable,
   receiveDeferred,
   receiveDraft,
 } from "./internal/acceptFlow";
 import type { DeferredOperation, ReceiveContext } from "./internal/acceptFlow";
-import {
-  dropKept,
-  findKept,
-  keepReceive,
-  loadKept,
-} from "./internal/keptReceive";
 
 const encodeStoredError = Schema.encodeSync(
   Schema.fromJsonString(ReceiveError),
@@ -84,57 +79,6 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
           redactReceipt,
         ),
       );
-
-    /**
-     * Keeps the text's token on this device until a receive of it settles,
-     * so a caller that queues the receive loses nothing to a crash before it
-     * starts; `resumeDeferred` receives it otherwise. Text without a token is
-     * left to `receive`, which says what is wrong with it.
-     */
-    const keep = (text: string): Effect.Effect<void> =>
-      parseReceivable(text).pipe(
-        Effect.flatMap(({ tokenText }) => keepReceive(ctx.kv, tokenText)),
-        Effect.ignore,
-        inspectOperationWith(ctx.inspector, "receive.keep", {}, () => null),
-      );
-
-    /** Resumes a kept token; null unless it was received. */
-    const resumeKept = (
-      keyedCtx: ReceiveContext,
-      tokenText: TokenText,
-    ): Effect.Effect<DeferredReceiveResult | "unusable" | null> =>
-      Effect.gen(function* () {
-        const parsed = yield* Effect.result(parseReceivable(tokenText));
-        if (Result.isFailure(parsed)) {
-          yield* dropKept(ctx.kv, tokenText);
-          return null;
-        }
-        const { mint, unit, amount } = parsed.success;
-        const outcome = yield* Effect.result(
-          receiveDraft(keyedCtx, new ReceiveDraft({ text: tokenText })).pipe(
-            inspectOperationWith(
-              ctx.inspector,
-              "receive.resumeKept",
-              { mint },
-              redactReceipt,
-            ),
-          ),
-        );
-        if (Result.isFailure(outcome))
-          return outcome.failure._tag === "MintUnreachable" ||
-            outcome.failure._tag === "ReceiveDeferred"
-            ? "unusable"
-            : null;
-        return new DeferredReceiveResult({
-          operationId: outcome.success.operationId,
-          mint,
-          unit,
-          amount,
-          tokenText,
-          status: "received",
-          receipt: outcome.success,
-        });
-      });
 
     const closeAs = (
       deferred: DeferredOperation,
@@ -197,10 +141,9 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
       });
 
     /**
-     * Retries every pending `deferredReceive`, then every receive this
-     * device started and could not finish. A mint still unusable keeps the
-     * rest of its tokens for the next pass instead of waiting out its timeout
-     * once per token.
+     * Retries every pending `deferredReceive`. An unusable mint and unit keep
+     * the rest of its deferrals for the next pass instead of waiting out its
+     * timeout once per token.
      */
     const resumeDeferred = (
       options: ReceiveUnlockOptions & {
@@ -216,54 +159,19 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
         const deferrals = (yield* ctx.operationStore.loadAll).filter(
           isPendingDeferral,
         );
-        // Read before the first wait: a token kept meanwhile has its own receive queued.
-        const kept = yield* loadKept(ctx.kv);
         const unusable = new Set<string>();
-        const walletOf = (token: {
-          readonly mint: MintUrl;
-          readonly unit: CurrencyUnit;
-        }) => `${token.mint}|${token.unit}`;
-        const report = (result: DeferredReceiveResult) => {
-          results.push(result);
-          return Effect.suspend(
-            () => options.onResult?.(result) ?? Effect.void,
-          ).pipe(Effect.ignoreCause);
-        };
         const results: DeferredReceiveResult[] = [];
         for (const deferred of deferrals) {
           if (options.allowMint && !options.allowMint(deferred.mint)) continue;
-          const result = unusable.has(walletOf(deferred))
+          const wallet = `${deferred.mint}|${deferred.unit}`;
+          const result = unusable.has(wallet)
             ? deferredResult(deferred, "pending")
             : yield* resumeOne(keyedCtx, deferred);
-          if (result.status === "pending") unusable.add(walletOf(deferred));
-          yield* report(result);
-        }
-        for (const { tokenText } of kept) {
-          const token = parseTokenText(tokenText);
-          const wallet =
-            token?.mint == null
-              ? null
-              : walletOf({ mint: token.mint, unit: token.unit ?? sat });
-          if (token?.mint != null && options.allowMint?.(token.mint) === false)
-            continue;
-          if (wallet !== null && unusable.has(wallet)) continue;
-          // Settled since by the caller's own receive or by another tab.
-          if ((yield* findKept(ctx.kv, tokenText)) === null) continue;
-          // Finished or forgotten: dropped here, as its mint may never answer again.
-          const closed = (yield* ctx.operationStore.loadAll).some(
-            (operation) =>
-              operation.kind === "receive" &&
-              operation.status === "done" &&
-              operation.tokenText === tokenText,
-          );
-          if (closed) {
-            yield* dropKept(ctx.kv, tokenText);
-            continue;
-          }
-          const result = yield* resumeKept(keyedCtx, tokenText);
-          if (result === "unusable") {
-            if (wallet !== null) unusable.add(wallet);
-          } else if (result !== null) yield* report(result);
+          if (result.status === "pending") unusable.add(wallet);
+          results.push(result);
+          yield* Effect.suspend(
+            () => options.onResult?.(result) ?? Effect.void,
+          ).pipe(Effect.ignoreCause);
         }
         return results;
       }).pipe(
@@ -275,7 +183,7 @@ export class Receive extends Context.Service<Receive>()("linkshu/Receive", {
         ),
       );
 
-    return { receive, keep, resumeDeferred } as const;
+    return { receive, resumeDeferred } as const;
   }),
 }) {
   static readonly layerWithoutDependencies = Layer.effect(this, this.make);

@@ -69,7 +69,7 @@ Apart from an explicit [balance discard](./tokens.md#discarding-an-unavailable-m
 | HTTP 5xx, fetch/network error, abort, timeout  | `MintUnreachable`    | transient  |
 | Lease not acquired                             | `CounterLockTimeout` | transient  |
 
-A receive is stricter: an HTTP answer without a NUT code is definitive only when the mint itself refuses with it (400, 404, 405, 410, 413, 422, 501). A 429 or 403 from its proxy, or a 200 whose body broke off, is `MintUnreachable`, because the token may still be good or already swapped.
+During a receive swap or restore, an HTTP error without a NUT code (including a 429 or an unreadable success response) is `MintUnreachable`. The wallet needs a protocol answer to know whether the mint signed the outputs.
 
 A mint answer that never arrived is not a guess either: `Validation` changes only proofs the mint answered about, and a melt whose response was lost becomes `PaymentPending`, not a failure. [errors.md](./errors.md) lists every error.
 
@@ -86,7 +86,7 @@ Rules shared by all three:
 
 Each operation guide states what its resumer does per mint answer.
 
-`Receive.resumeDeferred` follows the first two rules for tokens kept because their mint could not be used ([receive.md](./receive.md#deferred-receives)): one `DeferredReceiveResult` per deferral, which stays `pending` until the mint answers. It also finishes the receives this device started ([receive.md](./receive.md#resuming-an-unfinished-receive)).
+`Receive.resumeDeferred` follows the first two rules for tokens kept because their mint could not be used ([receive.md](./receive.md#deferred-receives)): one `DeferredReceiveResult` per deferral, which stays `pending` until the mint answers.
 
 ## Effect specifics
 

@@ -6,10 +6,10 @@ import type { MintUrl } from "../domain/primitives";
 const MINT_ANSWER_TIMEOUT = Duration.seconds(15);
 
 export const answerWithin =
-  (mint: MintUrl, step: string) =>
+  (mint: MintUrl, step: string, duration = MINT_ANSWER_TIMEOUT) =>
   <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E | MintUnreachable> =>
     Effect.timeoutOrElse(effect, {
-      duration: MINT_ANSWER_TIMEOUT,
+      duration,
       orElse: () =>
         Effect.fail(
           new MintUnreachable({

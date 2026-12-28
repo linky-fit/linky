@@ -1,31 +1,18 @@
 import {
-  Amount,
-  blindMessage,
   createBlindSignature,
   createNewMintKeys,
   hashToCurve,
   pointFromHex,
   serializeMintKeys,
-  unblindSignature,
-  type Proof,
 } from "@cashu/cashu-ts";
 import { Schema } from "effect";
-
-/**
- * An in-memory mint answering cashu-ts's `fetch` with real signatures, for
- * behavior that depends on what the mint signed and when. `intercept` replaces
- * or delays one answer, e.g. to lose it.
- */
 
 const encoder = new TextEncoder();
 const yOf = (secret: string): string =>
   hashToCurve(encoder.encode(secret)).toHex(true);
 
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), { status });
-
-export const nutError = (code: number, detail: string): Response =>
-  json({ code, detail }, 400);
+const nutError = (code: number, detail: string): Response =>
+  Response.json({ code, detail }, { status: 400 });
 
 const Output = Schema.Struct({
   amount: Schema.Finite,
@@ -52,28 +39,26 @@ interface Signature {
   readonly C_: string;
 }
 
-type Intercept = (
-  path: string,
-  answer: () => Response,
-) => Response | Promise<Response> | undefined;
+type Reply = (answer: () => Response) => Response;
 
+/** An in-memory mint that signs the real cashu-ts client's requests. */
 export class MiniMint {
   private readonly keysets = new Map<string, MiniKeyset>();
   private readonly spent = new Set<string>();
   private readonly signed = new Map<string, Signature>();
-  readonly nuts: Record<string, unknown> = {
+  private readonly nuts = {
     4: { methods: [], disabled: false },
     5: { methods: [], disabled: false },
     7: { supported: true },
     9: { supported: true },
   };
-  intercept: Intercept = () => undefined;
+  private readonly replies = new Map<string, Reply>();
 
   /** Adds an active keyset, rotating out the unit's current one. */
   addKeyset(unit = "sat"): string {
     for (const keyset of this.keysets.values())
       if (keyset.unit === unit) keyset.active = false;
-    const keys = createNewMintKeys(16, undefined, { versionByte: 0, unit });
+    const keys = createNewMintKeys(4, undefined, { versionByte: 0, unit });
     this.keysets.set(keys.keysetId, {
       active: true,
       unit,
@@ -81,21 +66,6 @@ export class MiniMint {
       priv: keys.privKeys,
     });
     return keys.keysetId;
-  }
-
-  issue(id: string, amounts: ReadonlyArray<number>, label: string): Proof[] {
-    return amounts.map((amount, index) => {
-      const secret = `${label}-${index}`;
-      const { B_, r } = blindMessage(encoder.encode(secret));
-      const { C_ } = createBlindSignature(B_, this.keyOf(id, amount), id);
-      const pub = pointFromHex(this.keysets.get(id)?.pub[amount] ?? "");
-      return {
-        id,
-        secret,
-        amount: Amount.from(amount),
-        C: unblindSignature(C_, r, pub).toHex(true),
-      };
-    });
   }
 
   /** Answers requests until the next `vi.unstubAllGlobals`. */
@@ -107,23 +77,13 @@ export class MiniMint {
     const body: unknown =
       typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     const answer = () => this.answer(pathname, body);
-    return (await this.intercept(pathname, answer)) ?? answer();
+    const reply = this.replies.get(pathname);
+    this.replies.delete(pathname);
+    return reply ? reply(answer) : answer();
   };
 
-  /** Loses the answer of the next request to `path`, which the mint still handles. */
-  loseNextAnswer(path: string, lost: () => Response = networkFailure): void {
-    this.onNext(path, (answer) => {
-      answer();
-      return lost();
-    });
-  }
-
-  onNext(path: string, handle: (answer: () => Response) => Response): void {
-    this.intercept = (requested, answer) => {
-      if (requested !== path) return undefined;
-      this.intercept = () => undefined;
-      return handle(answer);
-    };
+  onNext(path: string, reply: Reply): void {
+    this.replies.set(path, reply);
   }
 
   private keyOf(id: string, amount: number): Uint8Array {
@@ -141,7 +101,7 @@ export class MiniMint {
     if (outputs.some(({ B_ }) => this.signed.has(B_)))
       return nutError(11005, "outputs have already been signed before.");
     for (const { secret } of inputs) this.spent.add(yOf(secret));
-    return json({
+    return Response.json({
       signatures: outputs.map(({ B_, amount, id }) => {
         const { C_ } = createBlindSignature(
           pointFromHex(B_),
@@ -164,7 +124,7 @@ export class MiniMint {
       keys: keyset.pub,
     }));
     if (path === "/v1/info")
-      return json({
+      return Response.json({
         name: "Mini mint",
         version: "test",
         pubkey: "02" + "ab".repeat(32),
@@ -172,7 +132,7 @@ export class MiniMint {
         nuts: this.nuts,
       });
     if (path === "/v1/keysets")
-      return json({
+      return Response.json({
         keysets: listed.map(({ id, unit, active, input_fee_ppk }) => ({
           id,
           unit,
@@ -181,43 +141,32 @@ export class MiniMint {
         })),
       });
     if (path === "/v1/keys")
-      return json({ keysets: listed.filter(({ active }) => active) });
+      return Response.json({ keysets: listed.filter(({ active }) => active) });
     if (path.startsWith("/v1/keys/"))
-      return json({ keysets: listed.filter(({ id }) => path.endsWith(id)) });
+      return Response.json({
+        keysets: listed.filter(({ id }) => path.endsWith(id)),
+      });
     if (path === "/v1/swap") return this.swap(body);
-    if (path === "/v1/checkstate" && "7" in this.nuts)
-      return json({
+    if (path === "/v1/checkstate")
+      return Response.json({
         states: Schema.decodeUnknownSync(CheckBody)(body).Ys.map((Y) => ({
           Y,
           state: this.spent.has(Y) ? "SPENT" : "UNSPENT",
           witness: null,
         })),
       });
-    if (path === "/v1/restore" && "9" in this.nuts) {
+    if (path === "/v1/restore") {
       const found = Schema.decodeUnknownSync(RestoreBody)(body).outputs.flatMap(
         (output) => {
           const signature = this.signed.get(output.B_);
           return signature === undefined ? [] : [{ output, signature }];
         },
       );
-      return json({
+      return Response.json({
         outputs: found.map(({ output }) => output),
         signatures: found.map(({ signature }) => signature),
       });
     }
-    return json({ detail: "Not Found" }, 404);
+    throw new Error(`Unexpected request to ${path}`);
   }
 }
-
-const networkFailure = (): never => {
-  throw new TypeError("Failed to fetch");
-};
-
-/** A 200 whose connection dies while the body is read. */
-export const brokenOffAnswer = (): Response =>
-  new Response(
-    new ReadableStream({
-      start: (controller) => controller.error(new TypeError("network error")),
-    }),
-    { status: 200 },
-  );

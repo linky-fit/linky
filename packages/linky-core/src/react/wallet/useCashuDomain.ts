@@ -1,5 +1,4 @@
 import { useLatest } from "../useLatest";
-import { isInterruptedReceive } from "../../lib/cashuTransfers";
 import type { TokenTransfer } from "@linky-fit/linkshu";
 import React from "react";
 
@@ -79,16 +78,14 @@ export const useCashuDomain = ({
     ],
   );
 
+  // Chat starts only new receives. The wallet retries every interrupted transfer.
   const isCashuTokenKnownAny = React.useCallback(
     (tokenRaw: string): boolean => {
       const raw = normalizeCashuTokenText(tokenRaw);
       if (!raw) return false;
       return (
         isOptimisticallyKnownCashuToken(raw) ||
-        cashuTransfersRef.current.some(
-          (transfer) =>
-            transfer.tokenText === raw && !isInterruptedReceive(transfer),
-        )
+        cashuTransfersRef.current.some((transfer) => transfer.tokenText === raw)
       );
     },
     [

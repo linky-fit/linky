@@ -6,11 +6,7 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import { paidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
-import { isCashuAutoAcceptResolved } from "@linky-fit/linky-core/lib/autoAcceptedCashuMessages";
-import {
-  isInterruptedReceive,
-  isPendingDeferredReceive,
-} from "@linky-fit/linky-core/lib/cashuTransfers";
+import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import {
@@ -386,7 +382,6 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     mintInfoByUrl,
     navigate: navigation.afterTokenSaved,
     reviewToken,
-    keepCashuToken: commands?.keepCashuToken ?? null,
     receiveCashuToken: commands?.receiveCashuToken ?? null,
     refreshMintInfo,
     rememberCashuTokenKnown,
@@ -399,7 +394,6 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   });
   // A receive the app starts takes its sender, note and request from the stored messages, so it waits for their first read.
   const messagesSettled = useAtomValue(localMessagesSettledAtom);
-  // Message tokens are left out of the interrupted-receive recovery below; this receives and resumes them.
   const openChatId = useOpenChatId();
   const recentMessages = useAtomValue(messagesByContactAtom).recentMessages;
   useSyncWaitingTokens(
@@ -418,24 +412,9 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     chatMessages: useAtomValue(chatMessagesAtom(openChatId)),
     getCashuTokenMessageInfo: useCashuTokenMessageInfo(),
     isCashuTokenKnownAny,
-    isCashuTokenStored,
     kv,
     nostrBootstrapReady: networkEnabled && messagesSettled,
     nostrMessagesRecent: recentMessages,
-    saveCashuFromText,
-  });
-  useInterruptedReceiveRecovery({
-    cashuTransfers: inventory.transfers,
-    isMessageResolved: useCallback(
-      (message: LocalNostrMessage) => isCashuAutoAcceptResolved(kv, message),
-      [kv],
-    ),
-    messages: recentMessages,
-    ready:
-      inventory.loaded &&
-      networkEnabled &&
-      messagesSettled &&
-      commands?.receiveCashuToken != null,
     saveCashuFromText,
   });
   // Claims of issued tokens elsewhere: checked when ready and every minute while any token is out.
@@ -471,14 +450,16 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   useDeferredReceiveRetry({
     findTokenSource,
     reviewToken,
-    waitingCount:
-      inventory.operations.filter(isPendingDeferredReceive).length +
-      inventory.transfers.filter(isInterruptedReceive).length,
+    deferredCount: inventory.operations.filter(isPendingDeferredReceive).length,
+    retryInterrupted: useInterruptedReceiveRecovery(
+      inventory.transfers,
+      saveCashuFromText,
+    ),
     formatDisplayedAmountParts,
     isMintDeleted,
     logPaymentEvent,
     mintInfoByUrl,
-    onlineReady: ready && messagesSettled,
+    onlineReady: inventory.loaded && networkEnabled && messagesSettled,
     refreshMintInfo,
     rememberCashuTokenKnown,
     resumeDeferredCashuReceives: commands?.resumeDeferredCashuReceives ?? null,

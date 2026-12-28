@@ -1,56 +1,30 @@
-import type { TokenTransfer } from "@linky-fit/linkshu";
+import type { OperationId, TokenTransfer } from "@linky-fit/linkshu";
 import React from "react";
 import { isInterruptedReceive } from "../../lib/cashuTransfers";
-import { extractCashuTokenFromText } from "../../lib/tokenText";
-import type { LocalNostrMessage } from "../../types/appTypes";
-import type { SaveCashuFromTextOptions } from "./useSaveCashuFromText";
+import type { useSaveCashuFromText } from "./useSaveCashuFromText";
 
-interface UseInterruptedReceiveRecoveryParams {
-  cashuTransfers: readonly TokenTransfer[];
-  /** Whether chat auto-accept is done with the message and skips it. */
-  isMessageResolved: (message: LocalNostrMessage) => boolean;
-  /** Messages chat auto-accept scans for tokens. */
-  messages: readonly LocalNostrMessage[];
-  /** Wallet loaded, account hydrated, linkshu runtime composed. */
-  ready: boolean;
-  saveCashuFromText: (
-    text: string,
-    options?: SaveCashuFromTextOptions,
-  ) => Promise<void>;
-}
-
-/**
- * Resumes, once per launch, every receive a reload, crash or unreachable
- * mint cut short. It waits for hydration, so a receive another device
- * finished is `done` by then. Tokens an incoming message
- * carries are left to chat auto-accept, which records their sender and
- * payment request, unless it already resolved the message. The app starts these, not the user, so they run quiet: a
- * token that lands is announced, anything else reaches only the inspector.
- */
-export const useInterruptedReceiveRecovery = ({
-  cashuTransfers,
-  isMessageResolved,
-  messages,
-  ready,
-  saveCashuFromText,
-}: UseInterruptedReceiveRecoveryParams): void => {
-  const resumedRef = React.useRef(false);
-
-  React.useEffect(() => {
-    if (!ready || resumedRef.current) return;
-    resumedRef.current = true;
-    const carried = new Set(
-      messages
-        .filter(
-          (message) =>
-            message.direction === "in" && !isMessageResolved(message),
-        )
-        .map((message) => extractCashuTokenFromText(message.content)),
-    );
-    for (const transfer of cashuTransfers) {
-      if (!isInterruptedReceive(transfer)) continue;
-      if (carried.has(transfer.tokenText)) continue;
-      void saveCashuFromText(transfer.tokenText, { automatic: true });
+/** The wallet retries unfinished transfers even when chat already resolved their messages. */
+export const useInterruptedReceiveRecovery = (
+  transfers: readonly TokenTransfer[],
+  saveCashuFromText: ReturnType<typeof useSaveCashuFromText>,
+): (() => Promise<void>) | null => {
+  // A spent token without matching outputs leaves the interrupted row unchanged.
+  const [spent, setSpent] = React.useState<ReadonlySet<OperationId>>(new Set());
+  const interrupted = React.useMemo(
+    () =>
+      transfers.filter(
+        (transfer) => isInterruptedReceive(transfer) && !spent.has(transfer.id),
+      ),
+    [transfers, spent],
+  );
+  if (!interrupted.length) return null;
+  return async () => {
+    for (const { id, tokenText } of interrupted) {
+      await saveCashuFromText(tokenText, {
+        automatic: true,
+        background: true,
+        onSpent: () => setSpent((ids) => new Set(ids).add(id)),
+      });
     }
-  }, [cashuTransfers, isMessageResolved, messages, ready, saveCashuFromText]);
+  };
 };
