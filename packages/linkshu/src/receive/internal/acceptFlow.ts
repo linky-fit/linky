@@ -1,5 +1,5 @@
 import type { Proof as CashuProof, SwapPreview } from "@cashu/cashu-ts";
-import { Effect, Ref, Result, Schema } from "effect";
+import { Duration, Effect, Ref, Result, Schema } from "effect";
 import {
   AmountConsumedByFee,
   CounterLockTimeout,
@@ -88,6 +88,12 @@ import { lockedAgainst } from "./locks";
 const MAX_SWAP_ATTEMPTS = 5;
 /** Fallback bump (one output block) when restore cannot locate the collision. */
 const COLLISION_FALLBACK_BUMP = 64;
+
+/**
+ * cashu-ts sets no HTTP timeout, and a receive holds the wallet's queue. The
+ * attempt's slot is recorded, so a swap that runs after this is recovered.
+ */
+const SWAP_ANSWER_TIMEOUT = Duration.seconds(60);
 
 type AcceptFailure =
   | MintUnreachable
@@ -225,7 +231,13 @@ const swapAtMint = (
           try: () =>
             wallet.completeSwap(preview, ctx.unlockingKey ?? undefined),
           catch: (error): unknown => error,
-        }),
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: SWAP_ANSWER_TIMEOUT,
+            orElse: () =>
+              Effect.fail(new TypeError("the swap was not answered in time")),
+          }),
+        ),
       );
       if (Result.isSuccess(outcome)) return outcome.success.keep;
       const raw = outcome.failure;
