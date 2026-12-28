@@ -14,7 +14,7 @@ import { ProofStore } from "../ports/ProofStore";
 import { RestoreDraft } from "../restore/domain";
 import { Restore } from "../restore/Restore";
 import { recordingInspector } from "../testing/inspector";
-import { MiniMint } from "../testing/miniMint";
+import { brokenOffAnswer, MiniMint } from "../testing/miniMint";
 import { freshStorage } from "../testing/storage";
 import type { Storage } from "../testing/storage";
 import { ReceiveDraft } from "./domain";
@@ -101,6 +101,42 @@ const setup = () => {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("a receive cut short", () => {
+  it.each([
+    ["a lost answer", undefined],
+    ["an answer broken off after the mint signed", brokenOffAnswer],
+  ])("is finished by the same text after %s", async (_, lost) => {
+    const { miniMint, storage, token } = setup();
+    miniMint.loseNextAnswer(SWAP, lost);
+
+    expect(await launch(storage).receive(token)).toBe("MintUnreachable");
+    expect(await launch(storage).receive(token)).toBe("received");
+
+    expect(await balance(storage)).toBe(5);
+  });
+
+  it("is retried by the same launch after the mint's proxy refused it", async () => {
+    const { miniMint, storage, token } = setup();
+    miniMint.onNext(SWAP, () => new Response("slow down", { status: 429 }));
+    const app = launch(storage);
+
+    expect(await app.receive(token)).toBe("MintUnreachable");
+    expect(await app.receive(token)).toBe("received");
+    expect(await balance(storage)).toBe(5);
+  });
+
+  it("does not call the token spent while the mint refuses to restore it", async () => {
+    const { miniMint, storage, token } = setup();
+    miniMint.loseNextAnswer(SWAP);
+    await launch(storage).receive(token);
+    miniMint.onNext("/v1/restore", () => new Response("", { status: 429 }));
+
+    expect(await launch(storage).receive(token)).toBe("MintUnreachable");
+    expect(await launch(storage).receive(token)).toBe("received");
+    expect(await balance(storage)).toBe(5);
+  });
+});
 
 describe("a mint that serves no sat keyset", () => {
   it("does not end the restore of the other mints", async () => {

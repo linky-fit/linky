@@ -69,6 +69,8 @@ Apart from an explicit [balance discard](./tokens.md#discarding-an-unavailable-m
 | HTTP 5xx, fetch/network error, abort, timeout  | `MintUnreachable`    | transient  |
 | Lease not acquired                             | `CounterLockTimeout` | transient  |
 
+A receive is stricter: an HTTP answer without a NUT code is definitive only when the mint itself refuses with it (400, 404, 405, 410, 413, 422, 501). A 429 or 403 from its proxy, or a 200 whose body broke off, is `MintUnreachable`, because the token may still be good or already swapped.
+
 A mint answer that never arrived is not a guess either: `Validation` changes only proofs the mint answered about, and a melt whose response was lost becomes `PaymentPending`, not a failure. [errors.md](./errors.md) lists every error.
 
 ## Resuming interrupted operations

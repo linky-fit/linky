@@ -48,6 +48,17 @@ const incoming = (content: string): LocalNostrMessage => ({
 });
 
 const interrupted = transfer("AQEBAQEBAQEBAQEBAQEBAQ", "receive", "pending");
+const rejectedByProxy = transfer(
+  "BwcHBwcHBwcHBwcHBwcHBw",
+  "receive",
+  "failed",
+  JSON.stringify({
+    _tag: "MintRejected",
+    mint: "https://mint.example",
+    code: null,
+    detail: "rate limited",
+  }),
+);
 const fromChat = transfer("AgICAgICAgICAgICAgICAg", "receive", "pending");
 const unreachable = transfer(
   "BgYGBgYGBgYGBgYGBgYGBg",
@@ -59,6 +70,7 @@ const cashuTransfers = [
   interrupted,
   fromChat,
   unreachable,
+  rejectedByProxy,
   transfer("AwMDAwMDAwMDAwMDAwMDAw", "receive", "done"),
   transfer(
     "BAQEBAQEBAQEBAQEBAQEBA",
@@ -91,6 +103,7 @@ describe("useInterruptedReceiveRecovery", () => {
     expect(saveCashuFromText.mock.calls).toEqual([
       [interrupted.tokenText, { automatic: true }],
       [unreachable.tokenText, { automatic: true }],
+      [rejectedByProxy.tokenText, { automatic: true }],
     ]);
   });
 });
