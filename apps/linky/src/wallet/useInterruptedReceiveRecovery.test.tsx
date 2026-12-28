@@ -59,6 +59,7 @@ const rejectedByProxy = transfer(
     detail: "rate limited",
   }),
 );
+const resolvedInChat = transfer("CAgICAgICAgICAgICAgICA", "receive", "pending");
 const fromChat = transfer("AgICAgICAgICAgICAgICAg", "receive", "pending");
 const unreachable = transfer(
   "BgYGBgYGBgYGBgYGBgYGBg",
@@ -71,6 +72,7 @@ const cashuTransfers = [
   fromChat,
   unreachable,
   rejectedByProxy,
+  resolvedInChat,
   transfer("AwMDAwMDAwMDAwMDAwMDAw", "receive", "done"),
   transfer(
     "BAQEBAQEBAQEBAQEBAQEBA",
@@ -87,7 +89,12 @@ describe("useInterruptedReceiveRecovery", () => {
     const Probe = ({ ready }: { ready: boolean }): null => {
       useInterruptedReceiveRecovery({
         cashuTransfers,
-        messages: [incoming(`thanks for lunch ${fromChat.tokenText}`)],
+        isMessageResolved: ({ content }) =>
+          content === resolvedInChat.tokenText,
+        messages: [
+          incoming(`thanks for lunch ${fromChat.tokenText}`),
+          incoming(resolvedInChat.tokenText),
+        ],
         ready,
         saveCashuFromText,
       });
@@ -104,6 +111,7 @@ describe("useInterruptedReceiveRecovery", () => {
       [interrupted.tokenText, { automatic: true }],
       [unreachable.tokenText, { automatic: true }],
       [rejectedByProxy.tokenText, { automatic: true }],
+      [resolvedInChat.tokenText, { automatic: true }],
     ]);
   });
 });

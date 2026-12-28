@@ -6,6 +6,7 @@ import {
   useAtomValue,
 } from "@linky-fit/linkstr-react";
 import { paidOverlayContact } from "@linky-fit/linky-core/lib/paidOverlay";
+import { isCashuAutoAcceptResolved } from "@linky-fit/linky-core/lib/autoAcceptedCashuMessages";
 import { isPendingDeferredReceive } from "@linky-fit/linky-core/lib/cashuTransfers";
 import { extractCashuTokenFromText } from "@linky-fit/linky-core/lib/tokenText";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
@@ -421,6 +422,10 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   });
   useInterruptedReceiveRecovery({
     cashuTransfers: inventory.transfers,
+    isMessageResolved: useCallback(
+      (message: LocalNostrMessage) => isCashuAutoAcceptResolved(kv, message),
+      [kv],
+    ),
     messages: recentMessages,
     ready:
       inventory.loaded &&
