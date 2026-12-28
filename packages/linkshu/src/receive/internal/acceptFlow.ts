@@ -1490,7 +1490,15 @@ const receiveFrom = (
           ),
           withReceiveLock(ctx.kv, parsed),
         )
-      : Effect.fail(locked);
+      : Effect.flatMap(findKept(ctx.kv, parsed.tokenText), (kept) =>
+          // Without the key no pass brings it in; one already swapped waits for its key.
+          kept?.attempts.length === 0
+            ? Effect.andThen(
+                dropKept(ctx.kv, parsed.tokenText),
+                Effect.fail(locked),
+              )
+            : Effect.fail(locked),
+        );
   });
 
 /** Receives pasted or message-borne text. */

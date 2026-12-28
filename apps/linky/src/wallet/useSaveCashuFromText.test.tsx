@@ -4,6 +4,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { makeWalletOps } from "@linky-fit/linky-core/state/wallet/opQueue";
 import {
+  MintRejected,
   MintUrl,
   OperationId,
   ReceiveReceipt,
@@ -15,7 +16,10 @@ import { createTransferFixture } from "@linky-fit/linky-core/testing/cashuInvent
 import { testTokenText } from "../../test/cashuToken";
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
-import type { ReceiveCashuToken } from "@linky-fit/linky-core/state/linkshu/commands";
+import type {
+  KeepCashuToken,
+  ReceiveCashuToken,
+} from "@linky-fit/linky-core/state/linkshu/commands";
 import { useCashuDomain } from "@linky-fit/linky-core/react/wallet/useCashuDomain";
 import {
   SPENT_TOKEN_CONFIRMATION_MS,
@@ -39,6 +43,7 @@ const setup = async (
   cashuTransfers: readonly TokenTransfer[] = [],
   awaitCashuTokenReceived: AwaitReceived = async () => false,
   findTokenSource: UseSaveCashuFromTextParams["findTokenSource"] = () => null,
+  keepCashuToken: KeepCashuToken = async () => {},
 ) => {
   const ref: { current: SaveCashuFromText | null } = { current: null };
   const setStatus = vi.fn();
@@ -61,6 +66,7 @@ const setup = async (
       }),
       isCashuTokenStored: cashu.isCashuTokenStored,
       isMintDeleted: () => false,
+      keepCashuToken,
       logPaymentEvent,
       mintInfoByUrl: new Map(),
       receiveCashuToken,
@@ -154,6 +160,64 @@ describe("useSaveCashuFromText", () => {
         },
       }),
     );
+  });
+
+  describe("a token whose only copy is the field", () => {
+    const draftAfter = (
+      setCashuDraft: Awaited<ReturnType<typeof setup>>["setCashuDraft"],
+    ): string =>
+      setCashuDraft.mock.calls.reduce<string>(
+        (draft, [next]) => (typeof next === "function" ? next(draft) : next),
+        testTokenText,
+      );
+
+    it("is kept before the field empties, even while other wallet work runs", async () => {
+      const receive = vi.fn<ReceiveCashuToken>(alreadySpent);
+      const keep = vi.fn<KeepCashuToken>(async () => {});
+      const { save, setCashuDraft, runQueuedTask } = await setup(
+        receive,
+        [],
+        undefined,
+        undefined,
+        keep,
+      );
+      setCashuDraft.mockImplementation(() =>
+        expect(keep).toHaveBeenCalledWith(testTokenText),
+      );
+      void runQueuedTask(() => new Promise<void>(() => {}));
+
+      void save(testTokenText);
+
+      await vi.waitFor(() => expect(draftAfter(setCashuDraft)).toBe(""));
+      expect(receive).not.toHaveBeenCalled();
+    });
+
+    it("stays in the field when the device cannot keep it", async () => {
+      const receive = vi.fn<ReceiveCashuToken>(alreadySpent);
+      const { save, setCashuDraft, setStatus } = await setup(
+        receive,
+        [],
+        undefined,
+        undefined,
+        () => Promise.reject(new Error("disk full")),
+      );
+
+      await save(testTokenText);
+
+      expect(draftAfter(setCashuDraft)).toBe(testTokenText);
+      expect(setStatus).toHaveBeenCalled();
+      expect(receive).not.toHaveBeenCalled();
+    });
+
+    it("returns to the field when the mint refuses it", async () => {
+      const { save, setCashuDraft } = await setup(async () =>
+        Result.fail(new MintRejected({ mint, code: 10003, detail: "invalid" })),
+      );
+
+      await save(testTokenText);
+
+      expect(draftAfter(setCashuDraft)).toBe(testTokenText);
+    });
   });
 
   it("resumes a receive a reload left pending and records it in history", async () => {

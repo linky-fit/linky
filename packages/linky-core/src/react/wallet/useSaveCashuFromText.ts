@@ -14,7 +14,10 @@ import type { LoggedPaymentEventParams } from "../../types/appTypes";
 import { isTransientCashuErrorTag } from "../../lib/cashuStoredError";
 import { walletError } from "../../lib/walletError";
 import { cashuReceiveEvent } from "../../lib/cashuReceiveEvent";
-import type { ReceiveCashuToken } from "../../state/linkshu/commands";
+import type {
+  KeepCashuToken,
+  ReceiveCashuToken,
+} from "../../state/linkshu/commands";
 import { touchReceivingMint } from "../../lib/receivingMint";
 import { isHiddenTestMint } from "../../utils/mint";
 import type { Translate } from "../../i18n/index";
@@ -67,6 +70,8 @@ export interface UseSaveCashuFromTextParams {
   isCashuTokenStored: (tokenRaw: string) => boolean;
   isMintDeleted: (mintUrl: string) => boolean;
   logPaymentEvent: (event: LoggedPaymentEventParams) => void;
+  /** Null until the linkshu runtime is composed (seed + owners resolved). */
+  keepCashuToken: KeepCashuToken | null;
   mintInfoByUrl: Map<string, CashuTokenMetaRow>;
   /** Opens the screen a save's options asked for. */
   navigate: (destination: SaveCashuDestination) => void;
@@ -96,6 +101,7 @@ export const useSaveCashuFromText = ({
   formatDisplayedAmountParts,
   isCashuTokenStored,
   isMintDeleted,
+  keepCashuToken,
   logPaymentEvent,
   mintInfoByUrl,
   navigate,
@@ -137,7 +143,7 @@ export const useSaveCashuFromText = ({
         navigateAfterSave(options);
         return;
       }
-      if (receiveCashuToken === null) {
+      if (receiveCashuToken === null || keepCashuToken === null) {
         report(t("walletNotReady"));
         options?.onResolved?.("transient");
         return;
@@ -154,7 +160,17 @@ export const useSaveCashuFromText = ({
         return;
       }
 
-      if (!automatic) setCashuDraft("");
+      if (!automatic) {
+        // The field may hold the only copy, and the receive waits its turn.
+        try {
+          await keepCashuToken(tokenRaw);
+        } catch (error) {
+          report(t(walletError(error, "cashuAcceptFailed").key));
+          options?.onResolved?.("transient");
+          return;
+        }
+        setCashuDraft((draft) => (draft.trim() === tokenRaw ? "" : draft));
+      }
       const restoreDraftForRetry = (): void => {
         if (!automatic) setCashuDraft((draft) => draft || tokenRaw);
       };
@@ -191,7 +207,13 @@ export const useSaveCashuFromText = ({
               options?.onSpent?.();
               if (!automatic) return true;
             }
-            if (!isTerminal) restoreDraftForRetry();
+            // Nothing stored holds a locked token, and only its owner can say what to do with a refused one.
+            if (
+              !isTerminal ||
+              error._tag === "TokenLocked" ||
+              error._tag === "MintRejected"
+            )
+              restoreDraftForRetry();
             report(t(walletError(error, "cashuAcceptFailed").key));
             return;
           }
@@ -252,6 +274,12 @@ export const useSaveCashuFromText = ({
           options?.onResolved?.("transient");
         }
         return false;
+      }).catch((error: unknown) => {
+        // The queue took no work, e.g. the app is about to reload.
+        report(t(walletError(error, "cashuAcceptFailed").key));
+        restoreDraftForRetry();
+        options?.onResolved?.("transient");
+        return false;
       });
       if (!spentElsewhere) return;
 
@@ -295,6 +323,7 @@ export const useSaveCashuFromText = ({
       formatDisplayedAmountParts,
       isCashuTokenStored,
       isMintDeleted,
+      keepCashuToken,
       logPaymentEvent,
       mintInfoByUrl,
       navigate,
