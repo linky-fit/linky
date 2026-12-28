@@ -55,7 +55,7 @@ import { nowSeconds } from "../../internal/time";
 import { inputFeeForProofs } from "../../mint/internal/keysetFees";
 import {
   boundKeysetId,
-  classifyMintError,
+  classifyUnlessVerdict,
 } from "../../mint/internal/WalletInstances";
 import type {
   LoadedWallet,
@@ -177,7 +177,7 @@ const prepareSwap = (
         { keysetId },
         { type: "deterministic", counter },
       ),
-    catch: (error) => classifyMintError(mint, error),
+    catch: (error) => classifyUnlessVerdict(mint, error),
   });
 
 const outputCount = (preview: SwapPreview): number =>
@@ -231,7 +231,7 @@ const swapAtMint = (
         return yield* new TokenAlreadySpent({ mint: scope.mint });
       }
       if (startAt !== null || !isRecoverableOutputCollision(raw)) {
-        return yield* Effect.fail(classifyMintError(scope.mint, raw));
+        return yield* Effect.fail(classifyUnlessVerdict(scope.mint, raw));
       }
       lastCollision = raw;
       counter = yield* recoverFromCollision(
@@ -246,7 +246,7 @@ const swapAtMint = (
         raw,
       );
     }
-    return yield* Effect.fail(classifyMintError(scope.mint, lastCollision));
+    return yield* Effect.fail(classifyUnlessVerdict(scope.mint, lastCollision));
   });
 
 const sortedAmounts = (
@@ -288,7 +288,7 @@ export const restoreLatestAttempt = (
     );
     const restored = yield* Effect.tryPromise({
       try: () => wallet.restore(counter, outputCount(preview), { keysetId }),
-      catch: (error) => classifyMintError(mint, error),
+      catch: (error) => classifyUnlessVerdict(mint, error),
     }).pipe(
       inspectOperationWith(
         ctx.inspector,
@@ -367,7 +367,10 @@ const unstoredUnspent = (
     const unstored = proofs.filter((proof) => !known.has(proof.secret));
     const decoded = toDomainProofs(unstored);
     if (decoded === null) return yield* malformedSwapProofs(mint);
-    const { unspent } = yield* answeredStates(wallet, mint, decoded);
+    const { unspent } = yield* answeredStates(wallet, mint, decoded).pipe(
+      // The mint did sign these, so a failed check is worth a retry.
+      Effect.mapError(({ detail }) => new MintUnreachable({ mint, detail })),
+    );
     return unstored.filter((proof) => unspent.has(proof.secret));
   });
 
@@ -590,7 +593,7 @@ const decodeProofs = (
     if (cached !== null) return cached;
     yield* Effect.tryPromise({
       try: () => wallet.loadMint(true),
-      catch: (error) => classifyMintError(parsed.mint, error),
+      catch: (error) => classifyUnlessVerdict(parsed.mint, error),
     }).pipe(answerWithin(parsed.mint, "refreshing the mint's keysets"));
     const refreshed = decodeAgainst(wallet, parsed.tokenText);
     if (refreshed !== null) return refreshed;
@@ -624,7 +627,7 @@ const decodeInputs = (
             .map((keyset) => wallet.keyChain.ensureKeysetKeys(keyset.id)),
         );
       },
-      catch: (error) => classifyMintError(parsed.mint, error),
+      catch: (error) => classifyUnlessVerdict(parsed.mint, error),
     }).pipe(answerWithin(parsed.mint, "loading the token's keyset keys")),
   );
 

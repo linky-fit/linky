@@ -208,6 +208,28 @@ export const classifyMintError = (
   return new MintRejected({ mint, code: null, detail });
 };
 
+/** Statuses with which a mint itself refuses a request it understood or does not serve. */
+const REFUSING_STATUSES = new Set([400, 404, 405, 410, 413, 422, 501]);
+
+/**
+ * `classifyMintError` for a request whose loss would strand funds. An HTTP
+ * answer without a NUT code comes from the mint's proxy (429, 403), or is a
+ * 200 whose body broke off after the mint may have signed: neither is the
+ * mint's verdict, so both stay `MintUnreachable` and are retried.
+ */
+export const classifyUnlessVerdict = (
+  mint: MintUrl,
+  error: unknown,
+): MintUnreachable | MintRejected =>
+  error instanceof HttpResponseError &&
+  !(error instanceof MintOperationError) &&
+  !REFUSING_STATUSES.has(error.status)
+    ? new MintUnreachable({
+        mint,
+        detail: errorMessage(error, "unknown mint error"),
+      })
+    : classifyMintError(mint, error);
+
 /**
  * NUT-13 derives secrets from the seed, keyset id and counter but not the
  * mint, so a mint listing another mint's keyset id would re-derive proofs the
