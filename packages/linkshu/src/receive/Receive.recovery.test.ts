@@ -1,0 +1,122 @@
+import { getEncodedToken, Mint, Wallet } from "@cashu/cashu-ts";
+import { Effect, Layer, Result } from "effect";
+import { afterEach, expect, it, vi } from "vitest";
+import { CurrencyUnit, KeysetId, MintUrl } from "../domain/primitives";
+import { deterministicCounterKey } from "../internal/counters";
+import {
+  makeWalletInstances,
+  WalletInstances,
+} from "../mint/internal/WalletInstances";
+import { loadWallet } from "../mint/internal/loadWallet";
+import { KeyValueStore } from "../ports/KeyValueStore";
+import { OperationStore } from "../ports/OperationStore";
+import { ProofStore } from "../ports/ProofStore";
+import { RestoreDraft } from "../restore/domain";
+import { Restore } from "../restore/Restore";
+import { recordingInspector } from "../testing/inspector";
+import { MiniMint } from "../testing/miniMint";
+import { freshStorage } from "../testing/storage";
+import type { Storage } from "../testing/storage";
+import { ReceiveDraft } from "./domain";
+import { Receive } from "./Receive";
+
+const MINT = "https://mint.example";
+const mint = MintUrl.make(MINT);
+const seed = new Uint8Array(64).fill(7);
+const SWAP = "/v1/swap";
+
+/** One app launch over `storage`: its own wallet cache. */
+const launch = (storage: Storage) => {
+  const layer = Layer.mergeAll(
+    Receive.layerWithoutDependencies,
+    Restore.layerWithoutDependencies,
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(
+          WalletInstances,
+          WalletInstances.of(
+            makeWalletInstances(
+              storage.kv,
+              (mintUrl, unit) =>
+                loadWallet({ Mint, Wallet, mintUrl, unit, bip39seed: seed }),
+              storage.proofs.findOldestByKeysets,
+            ),
+          ),
+        ),
+        Layer.succeed(KeyValueStore, storage.kv),
+        Layer.succeed(ProofStore, storage.proofs),
+        Layer.succeed(OperationStore, storage.operations),
+        recordingInspector().layer,
+      ),
+    ),
+  );
+  const run = <A>(program: Effect.Effect<A, never, Receive | Restore>) =>
+    Effect.runPromise(program.pipe(Effect.provide(layer)));
+  return {
+    /** "received", or the tag of the failure. */
+    receive: (text: string) =>
+      run(
+        Effect.flatMap(Receive, (receive) =>
+          Effect.result(receive.receive(new ReceiveDraft({ text }))),
+        ),
+      ).then((result) =>
+        Result.isSuccess(result) ? "received" : result.failure._tag,
+      ),
+    resume: () =>
+      run(Effect.flatMap(Receive, (receive) => receive.resumeDeferred())).then(
+        (results) => results.map(({ status }) => status),
+      ),
+    restore: (...mints: MintUrl[]) =>
+      run(
+        Effect.flatMap(Restore, (restore) =>
+          restore.restore(new RestoreDraft({ mints })),
+        ),
+      ),
+  };
+};
+
+const balance = async ({ proofs }: Storage): Promise<number> =>
+  (await Effect.runPromise(proofs.all))
+    .filter(({ state }) => state === "available")
+    .reduce((sum, { amount }) => sum + amount, 0);
+
+const setup = () => {
+  const miniMint = new MiniMint();
+  const keyset = miniMint.addKeyset();
+  vi.stubGlobal("fetch", miniMint.fetch);
+  const tokenOf = (label: string, id = keyset, unit = "sat") =>
+    getEncodedToken({
+      mint: MINT,
+      unit,
+      proofs: miniMint.issue(id, [4, 1], label),
+    });
+  return {
+    miniMint,
+    keyset,
+    tokenOf,
+    token: tokenOf("src"),
+    storage: freshStorage(),
+  };
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("restores an orphan behind a gap the scan would not cross on its own", async () => {
+  const { miniMint, keyset, storage, token } = setup();
+  await Effect.runPromise(
+    storage.kv.set(
+      deterministicCounterKey({
+        mint,
+        unit: CurrencyUnit.make("sat"),
+        keysetId: KeysetId.make(keyset),
+      }),
+      "450",
+    ),
+  );
+  miniMint.loseNextAnswer(SWAP);
+  await launch(storage).receive(token);
+
+  await launch(storage).restore(mint);
+  expect(await balance(storage)).toBe(5);
+});

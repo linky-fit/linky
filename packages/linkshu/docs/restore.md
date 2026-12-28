@@ -34,7 +34,7 @@ Omit `mints` to scan every mint the package knows (`Mints.knownMints`).
 Every candidate mint's wallet and keyset list is loaded first (failure → `unavailableMints`) to fix the scan total. Then every `sat` keyset the mint lists now, plus every keyset it has shown this wallet before, is scanned under the counter lock:
 
 1. The secrets of every stored proof (any state, `spent` included) are read, so nothing is imported twice.
-2. The positions just behind the counter are scanned first. If that finds nothing and the wallet has scanned this keyset before, the whole derivation tree is rescanned from zero.
+2. The positions just behind the counter are scanned first. If that finds nothing and the wallet has scanned this keyset before, the whole derivation tree is rescanned from zero. A scan crosses empty stretches of any length below the known counter and ends 300 empty positions past it.
 3. Only proofs that are not stored and that the mint explicitly reports `UNSPENT` are kept. A failed state check imports nothing and counts the mint as unavailable.
 4. The proofs are stored `available`, then the restore cursor and the deterministic counter advance past the last signature. A crash between the two costs a rescan, never the funds.
 

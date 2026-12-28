@@ -75,6 +75,29 @@ const spendableProofs = (
   });
 
 /**
+ * Restores from `start` on, across gaps longer than the scan tolerates while
+ * the wallet is known to have derived positions past them.
+ */
+const restorePastGaps = (
+  input: KeysetScanInput,
+  start: number,
+  highWater: number,
+): Effect.Effect<RestoreBatch, MintFailure> =>
+  Effect.gen(function* () {
+    const proofs: Proof[] = [];
+    let last: number | null = null;
+    let next = start;
+    do {
+      const batch = yield* input.restoreFrom(next);
+      proofs.push(...batch.proofs);
+      last = batch.lastCounterWithSignature ?? last;
+      const signedUpTo = batch.lastCounterWithSignature ?? next - 1;
+      next = Math.max(next, signedUpTo + 1) + RESTORE_GAP_LIMIT;
+    } while (next < highWater);
+    return { proofs, lastCounterWithSignature: last };
+  });
+
+/**
  * Scans a window behind the high water first — that is where a crashed
  * operation leaves signatures the store never saw — and only falls back to
  * the full tree when the window comes up empty, which is the fresh-storage
@@ -86,13 +109,13 @@ export const scanKeyset = (
   Effect.gen(function* () {
     const highWater = Math.max(input.cursor, input.counter);
     const start = Math.max(0, highWater - RESTORE_RESCAN_WINDOW);
-    const windowed = yield* input.restoreFrom(start);
+    const windowed = yield* restorePastGaps(input, start, highWater);
 
     let nextCursor = nextCursorFrom(windowed.lastCounterWithSignature);
     let proofs = yield* spendableProofs(input, windowed.proofs);
 
     if (proofs.length === 0 && start > 0) {
-      const deep = yield* input.restoreFrom(0);
+      const deep = yield* restorePastGaps(input, 0, highWater);
       nextCursor = nextCursorFrom(
         windowed.lastCounterWithSignature,
         deep.lastCounterWithSignature,
