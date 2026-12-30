@@ -19,7 +19,7 @@ import {
 } from "./status";
 
 export const bankPaymentTerms = (payload: string) => {
-  const fields = tryParseBankPayment(payload)?.fields;
+  const fields = tryParseBankPayment(payload, "offer")?.fields;
   const currency = fields?.["CC"]?.toUpperCase();
   const amount = fields?.["AM"];
   if (

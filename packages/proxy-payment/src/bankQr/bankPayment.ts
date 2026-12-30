@@ -349,9 +349,23 @@ const parsePixTags = (payload: string) => {
   return { ...parsePixAccount(tags), additional, tags };
 };
 
-const parsePixPayment = (input: string): BankPayment => {
+type PaymentPurpose = "scan" | "offer";
+
+const parsePixPayment = (
+  input: string,
+  purpose: PaymentPurpose,
+): BankPayment => {
   const payload = input.trim();
   const { account, additional, destination, tags } = parsePixTags(payload);
+
+  // Dynamic Pix resolves the amount at the bank. Templates 80–99 can add a recurring mandate.
+  if (
+    purpose === "offer" &&
+    (destination?.id !== "01" ||
+      getEmvTagValue(tags, "01") === "12" ||
+      tags.some((tag) => Number(tag.id) >= 80))
+  )
+    throw new Error("bank-payment-unsupported-pix-offer");
 
   const amount = getEmvTagValue(tags, "54");
   if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) {
@@ -374,23 +388,29 @@ const parsePixPayment = (input: string): BankPayment => {
   });
 };
 
-export const parseBankPayment = (input: string): BankPayment => {
+export const parseBankPayment = (
+  input: string,
+  purpose: PaymentPurpose = "scan",
+): BankPayment => {
   const payload = input.trim();
   if (isSpdPaymentPayload(payload)) return parseSpdPayment(payload);
   if (payload.replace(/\r\n/g, "\n").startsWith("BCD\n")) {
     return parseEpcPayment(payload);
   }
   if (isPaymePayload(payload)) return parsePaymePayment(payload);
-  if (isPixPayload(payload)) return parsePixPayment(payload);
+  if (isPixPayload(payload)) return parsePixPayment(payload, purpose);
   if (BYSQUARE_PAYLOAD_PATTERN.test(payload)) {
     return parsePayBySquarePayment(payload);
   }
   throw new Error("bank-payment-unsupported");
 };
 
-export const tryParseBankPayment = (input: string): BankPayment | null => {
+export const tryParseBankPayment = (
+  input: string,
+  purpose: PaymentPurpose = "scan",
+): BankPayment | null => {
   try {
-    return parseBankPayment(input);
+    return parseBankPayment(input, purpose);
   } catch {
     return null;
   }
@@ -421,7 +441,7 @@ export const getBankPaymentOfferCurrency = (
   input: string,
 ): BankPaymentOfferCurrency | null => {
   const currency = (
-    tryParseBankPayment(input)?.fields["CC"] ?? ""
+    tryParseBankPayment(input, "offer")?.fields["CC"] ?? ""
   ).toUpperCase();
   return isBankPaymentOfferCurrency(currency) ? currency : null;
 };

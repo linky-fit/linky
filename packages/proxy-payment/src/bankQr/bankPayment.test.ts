@@ -241,6 +241,18 @@ describe("pixPayment", () => {
     }
   });
 
+  it("keeps dynamic and combined Pix codes scannable but out of fixed-price offers", () => {
+    const dynamic =
+      "00020126420014br.gov.bcb.pix2520pix.example.org/test520400005303986540510.005802BR5903Bob6003RIO62070503ABC63040C2D";
+    const combined =
+      "00020126370014br.gov.bcb.pix0115bob@example.com520400005303986540510.005802BR5903Bob6003RIO62070503ABC80430014br.gov.bcb.pix2521pix.example.org/recur630458B1";
+    for (const payload of [dynamic, combined]) {
+      expect(parseBankPayment(payload).fields["AM"]).toBe("10.00");
+      expect(getBankPaymentOfferCurrency(payload)).toBeNull();
+      expect(tryParseBankPayment(payload, "offer")).toBeNull();
+    }
+  });
+
   it("re-encodes edits with fresh lengths and CRC, cents and a txid", () => {
     const payment = parseBankPayment(PIX_STATIC);
 

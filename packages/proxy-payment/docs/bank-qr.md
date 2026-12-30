@@ -30,6 +30,8 @@ A payme `PI` of the form `/VS…/SS…/KS…` is split into `X-VS`, `X-SS` and `
 
 A Pix `ACC` is the Pix key of a static code or the payload URL of a dynamic one (the bank app resolves it); `RN` is the merchant name, `CITY` the merchant city, `MSG` the description and `RF` the txid, omitted when it is the `***` placeholder. `CC` is always `BRL`.
 
+Pass `"offer"` as the second argument to `parseBankPayment` or `tryParseBankPayment` to apply the same restrictions as `getBankPaymentOfferCurrency`. Proxy offers support plain static Pix codes only. [Dynamic Pix amounts come from the bank, and combined codes can include recurring authorization](https://www.bcb.gov.br/content/estabilidadefinanceira/pix/Regulamento_Pix/II_ManualdePadroesparaIniciacaodoPix.pdf#page=30). Linky excludes dynamic codes and extension templates 80–99 from offers. Ordinary scans still read the embedded fields without resolving URLs.
+
 Every parser throws an `Error` whose message is a stable code (`spd-missing-account`, `bank-payment-invalid-epc`, `bank-payment-invalid-pix-crc`, `bank-payment-unsupported`, …) for the consumer to translate. `isBankPaymentPayload(text)` is the cheap classifier for scanned or pasted text; `getBankPaymentOfferCurrency(text)` returns one of `BANK_PAYMENT_OFFER_CURRENCIES` (`"CZK"`, `"EUR"`, `"BRL"`) or `null`.
 
 ## Editing

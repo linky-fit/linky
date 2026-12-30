@@ -4,7 +4,7 @@ A proxy payment coordinates a bank transfer with one payer in exchange for an ag
 
 ## Open an offer
 
-Call `bankPaymentTerms(spdPayload)` on the scanned QR. Stop if it returns `null`. Choose the reimbursement in whole sats and generate one unpredictable offer id. Keep the QR on the originating device. Invite each peer with `bankPaymentOfferedDraft({ to, offerId, offerer, ...terms, amountSat, nowSec })`. The default deadline is five minutes from sending. To share a deadline across recipients pass `expiresAtSec`.
+Call `bankPaymentTerms(spdPayload)` on the scanned QR. Stop if it returns `null`. For Pix, use a plain [static QR](./bank-qr.md) with a fixed amount. Choose the reimbursement in whole sats and generate one unpredictable offer id. Keep the QR on the originating device. Invite each peer with `bankPaymentOfferedDraft({ to, offerId, offerer, ...terms, amountSat, nowSec })`. The default deadline is five minutes from sending. To share a deadline across recipients pass `expiresAtSec`.
 
 ## Apply messages
 
