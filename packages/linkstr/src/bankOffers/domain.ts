@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { ClientId, Pubkey, UnixSeconds } from "../domain/primitives";
 
 export const BankOfferId = Schema.String.check(
-  Schema.isPattern(/^[a-zA-Z0-9._~-]{1,128}$/),
+  Schema.isPattern(/^(?:[0-9a-f]{64}:)?[a-zA-Z0-9._~-]{1,128}$/),
 ).pipe(Schema.brand("BankOfferId"));
 export type BankOfferId = typeof BankOfferId.Type;
 
@@ -22,7 +22,7 @@ export const isOffererBankPaymentOfferStatus = (status: BankOfferStatus) =>
   status !== "accepted" && status !== "declined" && status !== "bank_paid";
 
 export const bankOfferTerms = {
-  offerId: BankOfferId,
+  offerId: BankOfferId.check(Schema.isPattern(/^[a-zA-Z0-9._~-]{1,128}$/)),
   status: BankOfferStatus,
   amountSat: Schema.Int.check(Schema.isGreaterThan(0)),
   fiatAmount: Schema.String.check(

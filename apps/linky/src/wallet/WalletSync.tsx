@@ -125,12 +125,9 @@ import {
 } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { useScanner } from "../scan/useScanner";
-import {
-  bankPaymentPayerKey,
-  BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
-} from "@linky-fit/linky-core/lib/bankPaymentOfferStorage";
+
 import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
-import { makeOfferSettlement } from "../proxy/offerSettlement";
+import { settleOffer } from "../proxy/offerSettlement";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLegacyAcceptedTokenDrain } from "./useLegacyAcceptedTokenDrain";
@@ -517,18 +514,13 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     walletOpRunning,
   });
 
-  const offerSettlement = useMemo(() => makeOfferSettlement(kv), [kv]);
   const settlement = useBankPaymentOfferSettlement();
   const publishSettled = settlement.respondToBankPaymentOfferWithGroupState;
   // Only settling an offer pays from here; the contact pay screen runs its own payments.
   const setPeerMove = useAtomSet(mintMoveOfferAtom);
-  const { settleBankPaymentOffer: payAndPublishSettled } = useContactPayments({
+  const { settleBankPaymentOffer: reimburse } = useContactPayments({
     offerPeerMove: (move) => setPeerMove({ move }),
     ...settlement,
-    respondToBankPaymentOfferWithGroupState: useMemo(
-      () => offerSettlement.recordingDebit(publishSettled),
-      [offerSettlement, publishSettled],
-    ),
     cashuBalance: inventory.balances.spendable,
     contactPayMethod: null,
     contacts,
@@ -547,7 +539,6 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     selectedContact: null,
     setLnAddressPay: () => {},
     setStatus,
-    settleOnlyEnqueuedTokens: true,
     showPaidOverlay,
     showPaymentSending,
     t,
@@ -556,39 +547,26 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   const settleBankPaymentOffer = useCallback(
     async (message: LocalNostrMessage) => {
       const offer = settlement.getBankPaymentOfferForSettlement(message);
-      if (
-        !offer ||
-        kv.getItem(
-          bankPaymentPayerKey(offer.offererPublicKey, offer.offerId),
-        ) !== offer.peer
-      ) {
-        setStatus(t("bankPaymentOfferOriginalDevice"));
+      if (!offer) {
+        setStatus(t("spdPaymentOfferFailed"));
         return;
       }
       try {
-        await bankPaymentOfferStorage.withLeaseLock({
-          key: `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.${offer.offerId}`,
-          timeoutMs: 0,
-          fn: () =>
-            offerSettlement.settle(
-              message,
-              payAndPublishSettled,
-              publishSettled,
-            ),
-        });
+        const result = await settleOffer(
+          bankPaymentOfferStorage,
+          offer,
+          () => reimburse(message),
+          () => publishSettled(message, "settled"),
+        );
+        if (result === "wrongDevice")
+          setStatus(t("bankPaymentOfferOriginalDevice"));
+        if (result === "uncertain")
+          setStatus(t("bankPaymentOfferSettleNotSent"));
       } catch {
         setStatus(t("bankPaymentOfferSettleNotSent"));
       }
     },
-    [
-      kv,
-      settlement,
-      setStatus,
-      t,
-      offerSettlement,
-      payAndPublishSettled,
-      publishSettled,
-    ],
+    [settlement, reimburse, publishSettled, setStatus, t],
   );
 
   const lnurlWithdraw = useLnurlWithdraw({

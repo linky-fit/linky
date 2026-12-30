@@ -47,7 +47,7 @@ Each vertical guide has a **Wire format** section: kind, tags in order, content,
 - **`["client", <ClientId>]`.** An idempotency key that exists before the rumor does and comes back on direct message echoes, so an optimistic row can be matched. It shares the tag name with NIP-89's `client` tag.
 - **`["linky", <value>]`.** Inside a rumor it names a Linky-specific kind (`payment_notice`, `bank_payment_offer`, `seen_receipt`) and the decoder requires it except on bank offers. On a wrap, `["linky", "push"]` is the plaintext push marker ([push-inbox.md](./push-inbox.md)), set only on a recipient copy; it is a deliberate, minimal metadata leak.
 - **Delivery order.** Set `dmRelays` to your own NIP-17 inboxes to enable recipient discovery. The peer copy goes to that peer’s signed inbox and needs an acceptance before the self copy goes to yours. A missing inbox blocks delivery except for an explicit [NUT-18 transport](./chat.md#cashu-tokens) or a [configured app service](./app-messages.md). The bank details acknowledgement still requires the self copy first. Omitting `dmRelays` keeps fixed routing, with parallel writes except for operations that require sequential delivery.
-- **Kind numbers.** Linky-invented rumor kinds are 24133–24140 (24134 and 24135 are retired) and Linky-invented addressable kinds start at 34133; each carries its own `["linky", <value>]` marker and a row in the [kind index](./README.md#kind-index).
+- **Kind numbers.** Linky-invented rumor kinds are 24133, 24136–24139 and 24141 and Linky-invented addressable kinds start at 34133; each carries its own `["linky", <value>]` marker and a row in the [kind index](./README.md#kind-index).
 
 ## Branded primitives
 

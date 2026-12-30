@@ -443,6 +443,33 @@ describe("useBankPaymentOffers", () => {
     expect(sendBankOfferMock).toHaveBeenCalledTimes(2);
   });
 
+  it("retries only the missing final message after recovering a settled offer", async () => {
+    await webBankPaymentOfferStorage.resolution(
+      owner.pubkey,
+      BankOfferId.make("offer-1"),
+      () => ({ payer: recipient.pubkey, status: "settled" }),
+    );
+    sendBankOfferMock.mockImplementationOnce(async () =>
+      Exit.fail(new Error("offline")),
+    );
+    const current = await setup();
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("settled"));
+      current().applyBankPaymentOfferSnapshot(
+        snapshot("offered", second.pubkey),
+      );
+    });
+    await settle();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    await settle();
+    expect(
+      sendBankOfferMock.mock.calls.map(([draft]) => [draft.status, draft.to]),
+    ).toEqual([
+      ["settled", second.pubkey],
+      ["settled", second.pubkey],
+    ]);
+  });
+
   it("pins the first attempted recipient across a failed publish and a reordered acceptance", async () => {
     await rememberBankPaymentOfferSpdPayload({
       offerId: BankOfferId.make("offer-1"),

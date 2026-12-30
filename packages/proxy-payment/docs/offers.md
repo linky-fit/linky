@@ -25,6 +25,8 @@ function apply(event: BankOfferInboxEvent, me: Pubkey) {
 }
 ```
 
+Each thread's local `offerId` is scoped to the offerer. Always use the response draft builder to send the original `wireOfferId` back to the peer. On an incoming selection with a missing or inconsistent QR, `spdPayload` is null. Do not pay or report a payment. Contact the offerer to arrange cancellation.
+
 Use the returned list for notifications. Read the updated state for actions, even when the list is empty. A delayed message can add evidence to a closed thread. The reducer buffers up to 256 early events. If it loses history, reload the relevant inbox before acting. `decodeBankPaymentOffer` reads a local chat row for presentation only.
 
 ## Respond

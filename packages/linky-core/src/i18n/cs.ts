@@ -1275,11 +1275,12 @@ export const cs = {
   bankPaymentOfferOriginalDevice:
     "Saty pošlete ze zařízení, které sdílelo platební údaje.",
   bankPaymentOfferSettleNotSent:
-    "Zkontrolujte historii plateb a před dalším pokusem kontaktujte plátce. Token už mohl vzniknout.",
+    "Token už mohl vzniknout. Opakování platby je zablokované. Zkontrolujte historii peněženky a kontaktujte plátce.",
   bankPaymentOfferNotPaid: "Nebylo zaplaceno",
-  bankPaymentOfferRejectedTitle: "Platba nedorazila",
+  bankPaymentOfferInvalidInstructions:
+    "Neplaťte. Napište do chatu uživateli {name}, že údaje nelze použít, a požádejte o zrušení nabídky.",
   bankPaymentOfferRejectedDescription:
-    "{name} hlásí, že platba nedorazila. Pokud jste ji odeslali, domluvte se v chatu.",
+    "Platbu jste označili jako odeslanou. Domluvte se v chatu s uživatelem {name}. Neplaťte znovu.",
   bankPaymentOfferAcceptedByOther:
     "Někdo jiný přijal nabídku rychleji. Pro tebe tedy končí.",
   bankPaymentOfferBackupRecipient: "Tento kontakt je vedený jako náhradník.",

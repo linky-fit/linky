@@ -1265,11 +1265,12 @@ export const en = {
   bankPaymentOfferOriginalDevice:
     "Send the sats from the device that shared the bank details.",
   bankPaymentOfferSettleNotSent:
-    "Check your payment history and contact the payer before trying again. A token may already exist.",
+    "A token may already exist. Automatic retries are blocked. Check your wallet history and contact the payer.",
   bankPaymentOfferNotPaid: "Not paid",
-  bankPaymentOfferRejectedTitle: "Payment not received",
+  bankPaymentOfferInvalidInstructions:
+    "Do not pay. Tell {name} in chat that you cannot use these bank details. Ask them to cancel this request.",
   bankPaymentOfferRejectedDescription:
-    "{name} reported that the transfer didn’t arrive. If you sent it, contact them in chat.",
+    "You marked this transfer as paid. Contact {name} in chat to resolve it. Do not send it again.",
   bankPaymentOfferAcceptedByOther:
     "Someone else accepted the request first, so it has ended for you.",
   bankPaymentOfferBackupRecipient: "This contact is kept as a backup.",

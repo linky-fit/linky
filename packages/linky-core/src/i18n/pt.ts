@@ -1289,11 +1289,12 @@ export const pt = {
   bankPaymentOfferOriginalDevice:
     "Envie os sats pelo dispositivo que compartilhou os dados bancários.",
   bankPaymentOfferSettleNotSent:
-    "Confira o histórico e fale com o pagador antes de tentar novamente. Pode já existir um token.",
+    "Um token pode já existir. Novas tentativas estão bloqueadas. Confira o histórico e fale com o pagador.",
   bankPaymentOfferNotPaid: "Não pago",
-  bankPaymentOfferRejectedTitle: "Pagamento não recebido",
+  bankPaymentOfferInvalidInstructions:
+    "Não pague. Avise {name} no chat que não pode usar os dados bancários e peça o cancelamento.",
   bankPaymentOfferRejectedDescription:
-    "{name} informou que a transferência não chegou. Se você já pagou, converse pelo chat.",
+    "Você marcou a transferência como paga. Fale com {name} no chat para resolver a situação. Não pague novamente.",
   bankPaymentOfferAcceptedByOther:
     "Outra pessoa aceitou a oferta primeiro, então ela terminou para você.",
   bankPaymentOfferBackupRecipient: "Este contato fica como reserva.",

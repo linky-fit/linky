@@ -1295,10 +1295,11 @@ export const de = {
   bankPaymentOfferOriginalDevice:
     "Sende die Sats von dem Gerät, das die Bankdaten geteilt hat.",
   bankPaymentOfferSettleNotSent:
-    "Prüfe den Zahlungsverlauf und kontaktiere den Zahler vor einem weiteren Versuch. Ein Token könnte bereits existieren.",
-  bankPaymentOfferRejectedTitle: "Zahlung nicht eingegangen",
+    "Ein Token könnte bereits existieren. Weitere Versuche sind gesperrt. Prüfe deinen Verlauf und kontaktiere den Zahler.",
+  bankPaymentOfferInvalidInstructions:
+    "Nicht zahlen. Teile {name} im Chat mit, dass die Bankdaten unbrauchbar sind, und bitte um Stornierung.",
   bankPaymentOfferRejectedDescription:
-    "Laut {name} ist die Zahlung nicht eingegangen. Falls du überwiesen hast, klärt das im Chat.",
+    "Du hast die Überweisung als bezahlt markiert. Kläre das mit {name} im Chat. Nicht erneut überweisen.",
   bankPaymentOfferNotPaid: "Nicht bezahlt",
   bankPaymentOfferAcceptedByOther:
     "Jemand anderes hat das Angebot schneller angenommen. Für dich ist es damit beendet.",

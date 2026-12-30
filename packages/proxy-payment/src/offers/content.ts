@@ -1,4 +1,9 @@
-import { BankOfferId, BankOfferStatus, Pubkey } from "@linky-fit/linkstr";
+import {
+  BankOfferId,
+  BankOfferStatus,
+  Pubkey,
+  RumorId,
+} from "@linky-fit/linkstr";
 import { Option, Schema } from "effect";
 import {
   getBankPaymentOfferCurrency,
@@ -16,6 +21,7 @@ export interface BankPaymentOfferInfo {
   amountSat: number | null;
   amountText: string;
   bankPaidAtSec: number | null;
+  bankPaidId?: RumorId | null;
   /** The bank transfer's currency: from the snapshot, else the bank QR once it
    * arrives; `null` for an offer from a build that sent neither. */
   currency: BankPaymentOfferCurrency | null;
@@ -33,6 +39,7 @@ const OfferContent = Schema.Struct({
   amountSat: Schema.optional(Schema.Unknown),
   amountText: NonBlankString,
   bankPaidAtSec: Schema.optional(Schema.Unknown),
+  bankPaidId: Schema.optional(Schema.NullOr(RumorId)),
   currency: Schema.optional(Schema.Unknown),
   expiresAtSec: Schema.optional(Schema.Unknown),
 
@@ -78,6 +85,7 @@ export const decodeBankPaymentOffer = (
       : null,
     amountText,
     bankPaidAtSec: readPositiveSeconds(message.bankPaidAtSec),
+    bankPaidId: message.bankPaidId ?? null,
     currency:
       readBankPaymentOfferCurrency(message.currency) ??
       (spdPayload === null ? null : getBankPaymentOfferCurrency(spdPayload)),

@@ -79,11 +79,11 @@ export const findPaymentConfirmation = (
     if (
       !info ||
       info.offerId !== offerId.trim() ||
-      (info.status !== "bank_paid" && info.status !== "settled")
+      (!info.bankPaidAtSec && info.status !== "bank_paid")
     ) {
       continue;
     }
-    const rumorId = (message.rumorId ?? "").trim();
+    const rumorId = (info.bankPaidId ?? message.rumorId ?? "").trim();
     if (rumorId) paymentMessageIds.add(rumorId);
   }
 

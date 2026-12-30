@@ -158,7 +158,9 @@ export const handlePaymentNoticeReceived = (
       ? ctx.t("notificationReceivedBankPaymentReimbursement")
       : ctx.t("notificationReceivedMoney");
   const isActiveChat = isOpenChatForContact(ctx.route, contactId);
-  const isActiveOffer = isOpenBankPaymentOffer(ctx.route, event.offerId ?? "");
+  const isActiveOffer =
+    !!event.offerId &&
+    isOpenBankPaymentOffer(ctx.route, `${event.from}:${event.offerId}`);
   if (!isActiveChat && !isActiveOffer) {
     showVisibleToast(
       ctx,

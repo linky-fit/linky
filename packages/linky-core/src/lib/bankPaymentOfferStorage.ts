@@ -8,12 +8,12 @@ export const BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX =
 export const BANK_PAYMENT_OFFER_STAGGER_LOCK_KEY_PREFIX =
   "linky.bank_payment_offer_stagger_lock.v1";
 
-// The device that disclosed the QR can reimburse the payer even after the QR expires.
-export const bankPaymentPayerKey = (owner: string, offerId: BankOfferId) =>
-  `linky.proxyPaymentPayer.${owner}.${offerId}`;
-
-export const bankPaymentDebitKey = (offerId: BankOfferId) =>
-  `linky.proxyPaymentDebited.${offerId}`;
+// Kept independently of the short-lived QR so recovery never needs the bank details.
+export const BankPaymentResolution = Schema.Struct({
+  payer: Schema.NullOr(Pubkey),
+  status: Schema.Literals(["selected", "pending", "settled", "canceled"]),
+});
+export type BankPaymentResolution = typeof BankPaymentResolution.Type;
 
 const SPD_MAX_AGE_SEC = 60 * 60;
 
@@ -48,6 +48,14 @@ export const isLiveSpdRecord = (
  * offers the user minimized. Each app implements it over its own storage.
  */
 export interface BankPaymentOfferStorage {
+  /** Atomic read and optional update. Returning null refuses a transition without writing. */
+  readonly resolution: (
+    owner: Pubkey,
+    id: BankOfferId,
+    change?: (
+      current: BankPaymentResolution | null,
+    ) => BankPaymentResolution | null,
+  ) => Promise<BankPaymentResolution | null>;
   /** Whether `reserveBankPaymentOfferBankDetails` excludes every other tab or process. */
   readonly canLockAcrossTabs: () => boolean;
   /** Runs `fn` holding `key`; rejects when another run holds it past `timeoutMs`. */

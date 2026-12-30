@@ -7,6 +7,7 @@ import { Option, Schema } from "effect";
 import {
   BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
   BankPaymentOfferSpdRecord,
+  BankPaymentResolution,
   isLiveSpdRecord,
   type BankPaymentOfferStorage,
 } from "@linky-fit/linky-core/lib/bankPaymentOfferStorage";
@@ -35,6 +36,7 @@ const MINIMIZED_KEY_PREFIX = "linky.bank_payment_offer_minimized.v1";
 const LEGACY_SPD_KEY_PREFIX = "linky.bank_payment_offer_spd.v1";
 const SPD_DB_NAME = "linky.bank_payment_offer_spd";
 const SPD_STORE_NAME = "offers";
+const RESOLUTIONS = "resolutions";
 const STAGGER_KEY_PREFIX = "linky.bank_payment_offer_stagger.v1";
 
 const minimizedKey = (chatId: string, offerId: string): string =>
@@ -72,9 +74,13 @@ const decodeLegacySpdRecord = Schema.decodeUnknownOption(LegacySpdRecord);
 
 const openSpdDb = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
-    const request = indexedDB.open(SPD_DB_NAME, 1);
+    const request = indexedDB.open(SPD_DB_NAME, 2);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(SPD_STORE_NAME, { keyPath: "offerId" });
+      if (!request.result.objectStoreNames.contains(SPD_STORE_NAME))
+        request.result.createObjectStore(SPD_STORE_NAME, {
+          keyPath: "offerId",
+        });
+      request.result.createObjectStore(RESOLUTIONS);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -89,13 +95,14 @@ const openSpdDb = (): Promise<IDBDatabase> =>
 const inSpdStore = async <A>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore) => () => A,
+  storeName = SPD_STORE_NAME,
 ): Promise<A> => {
   const db = await openSpdDb();
   try {
-    const transaction = db.transaction(SPD_STORE_NAME, mode, {
+    const transaction = db.transaction(storeName, mode, {
       durability: "strict",
     });
-    const result = run(transaction.objectStore(SPD_STORE_NAME));
+    const result = run(transaction.objectStore(storeName));
     await new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error);
@@ -323,6 +330,25 @@ export const removeBankPaymentOfferStaggerRecipients = (
 
 /** The browser's offer storage: IndexedDB for the bank QR, localStorage for the stagger queue, sessionStorage for minimized offers. */
 export const webBankPaymentOfferStorage: BankPaymentOfferStorage = {
+  resolution: (owner, id, change) =>
+    inSpdStore(
+      change ? "readwrite" : "readonly",
+      (store) => {
+        let result: BankPaymentResolution | null = null;
+        const key = [owner, id];
+        const request = store.get(key);
+        request.onsuccess = () => {
+          const current =
+            request.result === undefined
+              ? null
+              : Schema.decodeUnknownSync(BankPaymentResolution)(request.result);
+          result = change ? change(current) : current;
+          if (change && result && result !== current) store.put(result, key);
+        };
+        return () => result;
+      },
+      RESOLUTIONS,
+    ),
   canLockAcrossTabs,
   withLeaseLock: withLocalStorageLeaseLock,
   rememberBankPaymentOfferSpdPayload,

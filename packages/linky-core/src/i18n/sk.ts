@@ -1277,11 +1277,12 @@ export const sk = {
   bankPaymentOfferOriginalDevice:
     "Saty pošlite zo zariadenia, ktoré zdieľalo platobné údaje.",
   bankPaymentOfferSettleNotSent:
-    "Skontrolujte históriu platieb a pred ďalším pokusom kontaktujte platiteľa. Token už mohol vzniknúť.",
+    "Token už mohol vzniknúť. Opakovanie platby je zablokované. Skontrolujte históriu peňaženky a kontaktujte platiteľa.",
   bankPaymentOfferNotPaid: "Nebolo zaplatené",
-  bankPaymentOfferRejectedTitle: "Platba neprišla",
+  bankPaymentOfferInvalidInstructions:
+    "Neplaťte. Napíšte do chatu používateľovi {name}, že údaje nemožno použiť, a požiadajte o zrušenie ponuky.",
   bankPaymentOfferRejectedDescription:
-    "{name} hlási, že platba neprišla. Ak ste ju odoslali, dohodnite sa v čete.",
+    "Platbu ste označili ako odoslanú. Dohodnite sa v chate s používateľom {name}. Neplaťte znova.",
   bankPaymentOfferAcceptedByOther:
     "Niekto iný prijal ponuku rýchlejšie. Pre teba sa teda končí.",
   bankPaymentOfferBackupRecipient: "Tento kontakt je vedený ako náhradník.",

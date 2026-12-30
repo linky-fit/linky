@@ -9,6 +9,7 @@ import {
   bankPaymentOfferStatusTones,
   formatRemainingTime,
   getBankPaymentOfferStatusLabel,
+  getUnmatchedBankPaymentOfferStatus,
 } from "@linky-fit/linky-core/lib/bankPaymentOfferLabels";
 import {
   buildPaymentRows,
@@ -91,12 +92,6 @@ const openErrorText = (error: unknown, t: Translate): string | null => {
 
 const contactIdOf = (message: LocalNostrMessage) => message.contactId;
 
-/** The statuses of the one payer thread that took the offer on. */
-const isTakenStatus = (status: BankOfferStatus): boolean =>
-  status === "accepted" ||
-  status === "bank_details_sent" ||
-  status === "bank_paid" ||
-  status === "settled";
 const offerIdOf = (message: LocalNostrMessage) =>
   decodeBankPaymentOffer(message.content)?.offerId ?? "";
 
@@ -175,23 +170,25 @@ function OfferDetail({
     ((entry.info.offererPublicKey ?? "").trim() === (ownPubkey ?? "").trim() ||
       entry.message.direction === "out");
 
+  const selected =
+    offerEntries.find(({ info }) => info.bankPaidAtSec !== null) ??
+    offerEntries.find(({ info }) => info.spdPayload !== null);
+  const closed = offerEntries.find(
+    ({ info }) => info.status === "settled" || info.status === "canceled",
+  );
   const activeEntry =
-    offerEntries.find(
-      ({ info }) => info.status === "settled" || info.status === "canceled",
-    ) ??
+    closed ??
+    selected ??
     offerEntries
       .filter(({ info }) => !isTerminalBankPaymentOfferStatus(info.status))
       .sort(compareEntries)
       .at(-1) ??
-    [...offerEntries].sort(compareEntries).at(-1) ??
     entry;
-  // The offerer follows the thread that got furthest; a payer follows their own.
   const timerEntry = isCreatedByMe ? activeEntry : entry;
-  // Back takes the offerer to the payer who took the offer on, or to the proxy payments while nobody has.
-  const takenChatId = isCreatedByMe
-    ? offerEntries.find(({ info }) => isTakenStatus(info.status))?.message
-        .contactId
-    : undefined;
+  const accepting =
+    selected ??
+    (!closed && activeEntry?.info.status === "accepted" ? activeEntry : null);
+  const takenChatId = isCreatedByMe ? accepting?.message.contactId : undefined;
   const salt = useAtomValue(deviceSaltAtom);
   const up = useMemo(
     () =>
@@ -236,15 +233,20 @@ function OfferDetail({
   const extend = useSingleFlight(async () => {
     const target = timerEntry;
     if (!target || !canExtend) return;
-    const expiresAtSec = bankPaymentOfferExpiresAtSec(
-      target.info,
-      target.message.createdAtSec,
-    );
-    if (expiresAtSec === null || expiresAtSec <= nowSeconds()) return;
-    await respond(target.message, target.info.status, {
-      expiresAtSec: expiresAtSec + BANK_PAYMENT_OFFER_EXTENSION_SEC,
-      withPush: true,
-    });
+    for (const thread of target.info.status === "offered"
+      ? offerEntries
+      : [target]) {
+      if (thread.info.status !== target.info.status) continue;
+      const expiresAtSec = thread.info.expiresAtSec;
+      if (expiresAtSec === null || expiresAtSec <= nowSeconds()) continue;
+      if (
+        !(await respond(thread.message, thread.info.status, {
+          expiresAtSec: expiresAtSec + BANK_PAYMENT_OFFER_EXTENSION_SEC,
+          withPush: true,
+        }))
+      )
+        break;
+    }
   });
   // Accept and decline share one guard: the first tap's answer is final.
   const answering = useRef(false);
@@ -392,9 +394,6 @@ function OfferDetail({
     const canCancel =
       activeEntry.info.status !== "settled" &&
       activeEntry.info.status !== "canceled";
-    const accepting = isTakenStatus(activeEntry.info.status)
-      ? activeEntry
-      : null;
     const acceptingName = accepting
       ? nameOf(contactOf(accepting.message.contactId))
       : "";
@@ -438,25 +437,23 @@ function OfferDetail({
           ) : null}
         </Stack>
         <Stack gap="$xs">
-          {offerEntries.map((offerEntry) => (
-            <OfferRecipientRow
-              key={offerEntry.message.contactId}
-              {...recipient(contactOf(offerEntry.message.contactId))}
-              status={offerEntry.info.status}
-              label={
-                offerEntry.info.status === "canceled" &&
-                offerEntry.info.bankPaidAtSec
-                  ? t("bankPaymentOfferStatusBankPaid") +
-                    " · " +
-                    t("bankPaymentOfferStatusCanceled")
-                  : getBankPaymentOfferStatusLabel(
-                      offerEntry.info.status,
-                      false,
-                      t,
-                    )
-              }
-            />
-          ))}
+          {offerEntries.map(({ message, info }) => {
+            const status =
+              getUnmatchedBankPaymentOfferStatus(info) ?? info.status;
+            const label = getBankPaymentOfferStatusLabel(status, false, t);
+            return (
+              <OfferRecipientRow
+                key={message.contactId}
+                {...recipient(contactOf(message.contactId))}
+                status={status}
+                label={
+                  status === "canceled" && info.bankPaidAtSec
+                    ? t("bankPaymentOfferStatusBankPaid") + " · " + label
+                    : label
+                }
+              />
+            );
+          })}
           {queued.map(({ contact, peer }) => (
             <OfferRecipientRow
               key={peer}
@@ -467,7 +464,7 @@ function OfferDetail({
           ))}
         </Stack>
         <PaymentConfirmationView
-          chatId={activeEntry.message.contactId}
+          chatId={selected?.message.contactId ?? activeEntry.message.contactId}
           offerId={offerId}
         />
         {canSettle ? (
@@ -536,7 +533,7 @@ function OfferDetail({
   if (entry.info.status === "canceled" && (entry.info.bankPaidAtSec ?? 0) > 0)
     return frame(
       <ClosedOffer
-        title={t("bankPaymentOfferRejectedTitle")}
+        title={t("bankPaymentOfferCanceledTitle")}
         amount={
           <OfferAmount
             amount={entry.info.amountSat ?? amountText}
@@ -622,6 +619,20 @@ function OfferDetail({
           </Button>
         </Stack>
       </>,
+    );
+  }
+
+  if (entry.info.status === "bank_details_sent" && !entry.info.spdPayload) {
+    return frame(
+      <ClosedOffer
+        title={t("spdPaymentInvalid")}
+        description={t("bankPaymentOfferInvalidInstructions").replace(
+          "{name}",
+          requesterName,
+        )}
+        action={t("chatImageBackToChat")}
+        onClose={close}
+      />,
     );
   }
 

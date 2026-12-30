@@ -12,11 +12,7 @@ import {
   isBankPaymentOfferCurrency,
   type BankPaymentOfferCurrency,
 } from "../bankQr/bankPayment";
-import {
-  isBankPaymentOfferExpired,
-  offerUpdatedAtSec,
-  type BankPaymentOffer,
-} from "./offer";
+import { isBankPaymentOfferExpired, type BankPaymentOffer } from "./offer";
 import {
   BANK_PAYMENT_OFFER_PHASE_TTL_SEC,
   isWholeOfferTerminalStatus,
@@ -89,10 +85,11 @@ const maySend = (
   const { status } = offer;
   if (next === "bank_paid")
     return (
-      status === "bank_details_sent" ||
-      (status === "canceled" &&
-        offer.bankDetailsSentAtSec !== null &&
-        offer.bankPaidAtSec === null)
+      !!offer.spdPayload &&
+      (status === "bank_details_sent" ||
+        (status === "canceled" &&
+          offer.bankDetailsSentAtSec !== null &&
+          offer.bankPaidAtSec === null))
     );
   if (isWholeOfferTerminalStatus(status)) return false;
   if (isWholeOfferTerminalStatus(next)) return true;
@@ -120,7 +117,7 @@ export const bankPaymentOfferResponseDraft = (
     !maySend(offer, nextStatus, nowSec)
   )
     return null;
-  const sentAt = Math.max(nowSec, offerUpdatedAtSec(offer));
+  const sentAt = nowSec;
   if (!isUnixSeconds(sentAt)) return null;
   const details = nextStatus === "bank_details_sent";
   const timed = details || nextStatus === "offered";
@@ -141,7 +138,7 @@ export const bankPaymentOfferResponseDraft = (
   }
   return new BankOfferDraft({
     to: offer.peer,
-    offerId: offer.offerId,
+    offerId: offer.wireOfferId,
     status: nextStatus,
     amountSat: offer.amountSat,
     currency: offer.currency,

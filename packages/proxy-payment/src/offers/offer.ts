@@ -18,6 +18,7 @@ export interface BankPaymentOffer extends BankPaymentOfferInfo {
   /** Send time of the first evidence seen that the peer received the bank
    * details, kept the same way; the peer was the chosen payer from then on. */
   bankDetailsSentAtSec: number | null;
+  wireOfferId: BankOfferId;
   fiatAmount: string;
   amountSat: number;
   /** Local chat representation, never published. */

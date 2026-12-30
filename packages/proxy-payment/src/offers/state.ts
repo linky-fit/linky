@@ -1,4 +1,5 @@
 import {
+  BankOfferId,
   isOffererBankPaymentOfferStatus,
   type BankOfferInboxEvent,
   type Pubkey,
@@ -37,6 +38,12 @@ export const bankPaymentOfferSnapshotPeer = (
   event: BankOfferInboxEvent,
 ): Pubkey =>
   event._tag === "BankOfferSnapshotReceived" ? event.from : event.to;
+
+// A local id names one offer across chats, including when two people chose the same wire id.
+export const localBankOfferId = (event: BankOfferInboxEvent, me: Pubkey) =>
+  event.offerer === me
+    ? event.offerId
+    : BankOfferId.make(event.offerer + ":" + event.offerId);
 
 const matchesTerms = (offer: BankPaymentOffer, event: BankOfferInboxEvent) =>
   offer.offererPublicKey === event.offerer &&
@@ -94,17 +101,18 @@ const merge = (
   known: BankPaymentOffer | null,
   event: BankOfferInboxEvent,
   peer: Pubkey,
+  offerId: BankOfferId,
 ): BankPaymentOffer | null => {
   const { status, sentAt, currency } = event;
   if (!isBankPaymentOfferCurrency(currency)) return null;
+  let spdPayload = known?.spdPayload ?? null;
   if (status === "bank_details_sent") {
-    const terms = event.spdPayload ? bankPaymentTerms(event.spdPayload) : null;
-    if (
-      terms?.currency !== currency ||
-      terms.fiatAmount !== event.fiatAmount ||
-      (known?.spdPayload && known.spdPayload !== event.spdPayload)
-    )
+    if (known?.bankDetailsSentAtSec && spdPayload !== event.spdPayload)
       return null;
+    const terms = event.spdPayload ? bankPaymentTerms(event.spdPayload) : null;
+    if (terms?.currency === currency && terms.fiatAmount === event.fiatAmount)
+      spdPayload = event.spdPayload;
+    else if (event._tag === "OwnBankOfferSnapshotConfirmed") return null;
   }
   const advances = advance(known, event);
   const acceptedAtSec =
@@ -132,13 +140,15 @@ const merge = (
   const inheritsDeadline =
     !extendsInvitation && (!advances || current === "accepted");
   const info = {
-    offerId: event.offerId,
+    offerId,
     offererPublicKey: event.offerer,
     amountSat: event.amountSat,
     amountText,
     currency,
     status: current,
     bankPaidAtSec,
+    bankPaidId:
+      known?.bankPaidId ?? (status === "bank_paid" ? event.snapshotId : null),
     initiatedAtSec: known?.initiatedAtSec ?? sentAt,
     statusUpdatedAtSec: advances
       ? sentAt
@@ -146,10 +156,11 @@ const merge = (
     expiresAtSec: inheritsDeadline
       ? (known?.expiresAtSec ?? null)
       : event.expiresAtSec,
-    spdPayload: known?.spdPayload ?? event.spdPayload,
+    spdPayload,
   };
   return {
     ...info,
+    wireOfferId: event.offerId,
     peer,
     fiatAmount: event.fiatAmount,
     acceptedAtSec,
@@ -177,17 +188,11 @@ export const applyBankPaymentOfferSnapshot = (
     isOffererBankPaymentOfferStatus(event.status) !== (event.offerer === author)
   )
     return unchanged;
-  const group = bankPaymentOffersOf(state.offers, event.offerId);
+  const offerId = localBankOfferId(event, me);
+  const group = bankPaymentOffersOf(state.offers, offerId);
   if (group.some((offer) => !matchesTerms(offer, event))) return unchanged;
-  const known = findBankPaymentOffer(group, peer, event.offerId);
+  const known = findBankPaymentOffer(group, peer, offerId);
   if (known?.snapshotId === event.snapshotId) return unchanged;
-  if (
-    group.some((offer) => isWholeOfferTerminalStatus(offer.status)) &&
-    !known &&
-    !isWholeOfferTerminalStatus(event.status) &&
-    event.status !== "bank_details_sent"
-  )
-    return unchanged;
   if (needsHistory(event, known, ownOffer)) {
     if (state.pending.some((p) => p.snapshotId === event.snapshotId))
       return unchanged;
@@ -199,11 +204,13 @@ export const applyBankPaymentOfferSnapshot = (
       },
     };
   }
-  const offer = merge(known, event, peer);
+  const offer = merge(known, event, peer, offerId);
   if (!offer) return unchanged;
   const waiting = state.pending.filter(
     (p) =>
-      p.offerId === event.offerId && bankPaymentOfferSnapshotPeer(p) === peer,
+      p.offerer === event.offerer &&
+      p.offerId === event.offerId &&
+      bankPaymentOfferSnapshotPeer(p) === peer,
   );
   let next: BankPaymentOfferState = {
     offers: [...state.offers.filter((o) => o !== known), offer],

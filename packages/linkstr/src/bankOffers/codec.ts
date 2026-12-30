@@ -19,7 +19,7 @@ import {
   type BankOfferInboxEvent,
 } from "./events";
 
-export const BANK_OFFER_KIND = 24140;
+export const BANK_OFFER_KIND = 24141;
 export const BANK_OFFER_VALUE = "bank_payment_offer";
 
 const readTerms = Schema.decodeUnknownOption(Schema.Struct(bankOfferTerms));

@@ -79,7 +79,6 @@ type Contact = ReturnType<typeof useContactsList>[number];
 const idOf = (contact: Contact) => contact.id;
 const NO_BANK_OFFER = () => null;
 const NOT_CANCELED = () => false;
-const NO_BANK_RESPONSE = async () => false;
 const NOTHING = () => {};
 const NO_REPLY = () => null;
 const CONTACT_PAY_ROUTE = { kind: "contactPay" } as const;
@@ -177,7 +176,6 @@ function PayContact({ contact }: { readonly contact: Contact }) {
       if (shortfall._tag === "NeedsMintMove") offerMove(shortfall);
       else setStatus(t("payInsufficient"));
     },
-    respondToBankPaymentOfferWithGroupState: NO_BANK_RESPONSE,
     routeKind: "contactPay",
     selectedContact: contact,
     setLnAddressPay: (pay) => setLnAddressPay({ ...pay, sendsAll }),

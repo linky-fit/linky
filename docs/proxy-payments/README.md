@@ -1,7 +1,7 @@
 # Proposing private proxy payments on Nostr
 
 [XX.md](./XX.md) is a standalone draft Nostr Implementation Possibility
-(NIP). [24140.yaml](./24140.yaml) describes the inner rumor for the kind
+(NIP). [24141.yaml](./24141.yaml) describes the inner rumor for the kind
 registry. Neither identifier is reserved. This directory is a proposal for
 review in Linky. Upstream submissions are separate.
 
@@ -25,18 +25,29 @@ clients need to agree on.
 
 The [codec](../../packages/linkstr/docs/payment-kinds.md#bank-offers) and
 [offer rules](../../packages/proxy-payment/docs/offers.md) use proposed
-kind `24140`. It replaces Linky's private kind `24135`, also used by
+kind `24141`. It replaces Linky's private kind `24135`, also used by
 [Noauth](https://github.com/nostrband/noauth/blob/4d3f9a12ed036f6fea6965fc8a303c779ea1bd16/packages/backend/src/enclave.ts#L8-L22).
-Only kind `1059` reaches relays. Old clients cannot participate. Finish
+[Goblin](https://docs.goblin.st/features/authorize-sessions.html) also uses
+`24140`. Only kind `1059` reaches relays. Old clients cannot participate. Finish
 outstanding offers before upgrading both peers. Never resend an old offer
 under a new id without checking whether the bank transfer already happened.
 
-Linky adds an optional `["linky", "bank_payment_offer"]` tag. Neither
-that marker nor push notifications, kind `24133` payment notices, mutual
-contacts, the five-minute default or Cashu token delivery are required
-for interoperability. Linky pins the payer on one device and requires
-that device for reimbursement. After a crash with an uncertain payment,
+The NIP leaves trust to the participants. **Testing with Linky requires
+mutual contacts.** Linky must have saved the other person and be able
+to read their [kind 34133 encrypted listings](../../packages/linkstr/docs/listings.md)
+before inviting them, accepting or disclosing instructions. A second
+client needs to publish that document for a full test with Linky.
+Linky’s optional `["linky", "bank_payment_offer"]` tag, push notifications,
+kind `24133` payment notices, five-minute default and Cashu payment
+method are outside the NIP.
+
+Linky pins the payer on one device and requires that device for
+reimbursement. It records the outcome locally and uses authenticated
+inbox history to retry missed final messages without another debit. After a crash with an uncertain payment,
 check wallet history and reconcile with the payer before paying manually.
+
+The phone screenshots show the invitation [before](./screenshots/before-invite.png)
+and [after](./screenshots/after-invite.png) adding the exact bank amount.
 
 ## How to submit
 
@@ -44,7 +55,7 @@ check wallet history and reconcile with the payer before paying manually.
    [registry](https://github.com/nostr-protocol/registry-of-kinds/blob/master/schema.yaml)
    and open PRs in [both](https://github.com/nostr-protocol/nips/pulls)
    [repositories](https://github.com/nostr-protocol/registry-of-kinds/pulls)
-   for equivalent proposals and kind conflicts. Search for `24140`,
+   and public client and relay documentation for conflicts. Search for `24141`,
    `bank_payment_offer` and proxy payments. Coordinate any collision before
    using a new identifier.
 2. Fork [nostr-protocol/nips](https://github.com/nostr-protocol/nips).
@@ -59,7 +70,7 @@ check wallet history and reconcile with the payer before paying manually.
    state what has actually been tested. Existing relays see only kind
    `1059`. No new relay messages are required.
 4. Follow the [registry instructions](https://github.com/nostr-protocol/registry-of-kinds#how-to-add-a-kind)
-   in a separate PR. Insert the indented block from [24140.yaml](./24140.yaml)
+   in a separate PR. Insert the indented block from [24141.yaml](./24141.yaml)
    under the existing `kinds:` in `schema.yaml`, keeping numeric order.
    Run `printf '' | nak validate --schema ./schema.yaml` from the registry
    checkout with [nak](https://github.com/fiatjaf/nak). Also pipe the

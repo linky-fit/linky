@@ -123,9 +123,11 @@ describe("applyBankPaymentOfferSnapshot", () => {
   it("never times out a transfer report, including one received after expiry", () => {
     const book = new Book();
     book.authorizePayer();
-    expect(book.apply(snapshot("bank_paid", false))[0]?.status).toBe(
-      "bank_paid",
-    );
+    expect(
+      book.apply(
+        snapshot("bank_paid", false, { sentAt: UnixSeconds.make(START + 301) }),
+      )[0]?.status,
+    ).toBe("bank_paid");
     expect(ownBankPaymentOfferExpiries(book.state.offers, me)).toEqual([]);
   });
 
@@ -140,25 +142,33 @@ describe("applyBankPaymentOfferSnapshot", () => {
     });
   });
 
-  it("waits for my own acceptance and checks the bank QR against the invitation", () => {
-    const receive = (event: ReturnType<typeof snapshot>) => {
-      const result = applyBankPaymentOfferSnapshot(state, event, payer);
-      state = result.state;
-    };
-    let state = emptyBankPaymentOfferState;
-    receive(snapshot("offered", false, { from: me }));
-    receive(
-      snapshot("bank_details_sent", false, {
-        from: me,
-        spdPayload: "SPD*1.0*ACC:CZ6508000000192000145399*AM:999*CC:CZK",
-      }),
-    );
-    receive(snapshot("bank_details_sent", false, { from: me }));
-    expect(state.offers[0]?.status).toBe("offered");
-    receive(snapshot("accepted", true, { from: me }));
-    expect(state.offers[0]?.status).toBe("bank_details_sent");
-    expect(state.offers[0]?.spdPayload).toContain("AM:500*");
-  });
+  it.each([true, false])(
+    "waits for acceptance and withholds inconsistent instructions (valid = %s)",
+    (valid) => {
+      const receive = (event: ReturnType<typeof snapshot>) => {
+        const result = applyBankPaymentOfferSnapshot(state, event, payer);
+        state = result.state;
+      };
+      let state = emptyBankPaymentOfferState;
+      receive(snapshot("offered", false, { from: me }));
+      receive(
+        snapshot("bank_details_sent", false, {
+          from: me,
+          ...(valid
+            ? {}
+            : {
+                spdPayload:
+                  "SPD*1.0*ACC:CZ6508000000192000145399*AM:999*CC:CZK",
+              }),
+        }),
+      );
+      expect(state.offers[0]?.status).toBe("offered");
+      receive(snapshot("accepted", true, { from: me }));
+      expect(state.offers[0]?.status).toBe("bank_details_sent");
+      if (valid) expect(state.offers[0]?.spdPayload).toContain("AM:500*");
+      else expect(state.offers[0]?.spdPayload).toBeNull();
+    },
+  );
 
   it.each([true, false])(
     "retains a reply crossing an extension (reply first = %s)",
@@ -184,12 +194,32 @@ describe("applyBankPaymentOfferSnapshot", () => {
     },
   );
 
+  it("retains a payment report when a different payer's closure arrived before selection", () => {
+    const book = new Book();
+    book.apply(snapshot("canceled", true, { from: other }));
+    book.apply(snapshot("bank_paid", false));
+    book.apply(snapshot("bank_details_sent", true));
+    book.apply(snapshot("canceled", true));
+    expect(book.state.offers.find((o) => o.peer === payer)).toMatchObject({
+      status: "canceled",
+      bankPaidAtSec: START,
+    });
+  });
+
+  it("keeps invitations with the same id from different offerers separate", () => {
+    const book = new Book();
+    for (const from of [payer, other])
+      book.apply(snapshot("offered", false, { from, offerer: from }));
+    expect(new Set(book.state.offers.map((o) => o.offerId)).size).toBe(2);
+  });
+
   it("does not let another offerer collide with a grouped offer id", () => {
     const book = new Book();
     book.apply(snapshot("offered", true));
-    expect(book.apply(snapshot("canceled", false, { offerer: payer }))).toEqual(
-      [],
-    );
+    book.apply(snapshot("canceled", false, { offerer: payer }));
+    expect(
+      book.state.offers.find((o) => o.offererPublicKey === me)?.status,
+    ).toBe("offered");
   });
 
   it("keeps a closure when the invitation arrives later with the same timestamp", () => {

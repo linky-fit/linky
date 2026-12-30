@@ -1,6 +1,6 @@
 # Payment kinds
 
-Payment notices (24133) wake a peer after a Cashu token was sent in chat. Bank offers (24140) coordinate a bank transfer and reimbursement. Both travel inside gift wraps. See [concepts.md](./concepts.md) for shared vocabulary and errors.
+Payment notices (24133) wake a peer after a Cashu token was sent in chat. Bank offers (24141) coordinate a bank transfer and reimbursement. Both travel inside gift wraps. See [concepts.md](./concepts.md) for shared vocabulary and errors.
 
 ## Payment notices
 
@@ -75,4 +75,4 @@ Correct an `InvalidBankOffer` before retrying. A delivery error can leave one co
 
 ### Wire format
 
-Kind 24140 uses one `p` for the other participant, followed by `offer`, `status`, `sat`, `fiat` (decimal amount and currency), the phase deadline `expires` when applicable, and the optional Linky marker. Order is immaterial. Content is empty except for the raw bank QR on `bank_details_sent`. Malformed messages drop as `invalid-bank-offer`.
+Kind 24141 uses one `p` for the other participant, followed by `offer`, `status`, `sat`, `fiat` (decimal amount and currency), the phase deadline `expires` when applicable, and the optional Linky marker. Order is immaterial. Content is empty except for the raw bank QR on `bank_details_sent`. Malformed messages drop as `invalid-bank-offer`.
