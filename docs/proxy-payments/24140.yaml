@@ -1,0 +1,45 @@
+# Validate decrypted rumors only. Relays receive kind 1059.
+kinds:
+  24140:
+    description: Private Proxy Payment
+    summary: "One private step between an offerer and a payer inside a NIP-59 gift wrap. Only bank_details_sent contains the bank QR. Only offered and bank_details_sent carry expires. Never publish this kind directly."
+    content:
+      type: free
+    required: [p, offer, status, sat, fiat]
+    tags:
+      - name: p
+        next:
+          type: pubkey
+          required: true
+      - name: offer
+        next:
+          type: free
+          required: true
+      - name: sat
+        next:
+          type: free
+          required: true
+      - name: fiat
+        next:
+          type: free
+          required: true
+          next:
+            type: free
+            required: true
+      - name: expires
+        next:
+          type: timestamp
+          required: true
+      - name: status
+        next:
+          type: constrained
+          required: true
+          either:
+            - offered
+            - accepted
+            - declined
+            - bank_details_sent
+            - accepted_by_other
+            - bank_paid
+            - settled
+            - canceled

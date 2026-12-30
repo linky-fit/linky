@@ -1,6 +1,6 @@
 # Payment kinds
 
-Two gift-wrapped verticals around payments, each with its own Linky-invented kind and `["linky", <value>]` marker: **payment notices** (24133) wake a peer up after a cashu token was sent in chat, and **bank offers** (24135) carry the state of a proxy bank-payment offer between an offerer and a counterparty. Shared vocabulary and the error table are in [concepts.md](./concepts.md).
+Payment notices (24133) wake a peer after a Cashu token was sent in chat. Bank offers (24140) coordinate a bank transfer and reimbursement. Both travel inside gift wraps. See [concepts.md](./concepts.md) for shared vocabulary and errors.
 
 ## Payment notices
 
@@ -45,83 +45,34 @@ Drop reason: `invalid-notice` (wrong `linky` tag, not p-tagged to you, or author
 
 ## Bank offers
 
-`BankOffers.send(draft)` (the `sendBankOffer` command in React) carries the proxy-payment flow: someone scanned a bank QR and offers contacts to pay it in exchange for sats. Every step is a **snapshot** of the whole offer, a kind 24135 rumor tagged `["linky", "bank_payment_offer"]`, gift-wrapped to the counterparty and to yourself. Linkstr encodes and decodes snapshots and binds each status to the authenticated author; the state machine, authorization against known offers and the response rules live in `@linky-fit/proxy-payment` (its `docs/offers.md`), which is the reducer to use with these facts.
+Use `BankOffers.send` or the React command `sendBankOffer` once per peer and step. Configure DM relays for NIP-17 routing. A draft for an invitation might look like this.
 
 ```ts
-const receipt =
-  yield *
-  offers.send(
-    new BankOfferDraft({
-      to: peer,
-      offerId: BankOfferId.make(crypto.randomUUID()),
-      offerer: me,
-      status: "offered",
-      amountText: "250 CZK",
-      text: "Can you pay this for me?",
-      amountSat: 4200,
-    }),
-  );
+import {
+  BankOfferDraft,
+  BankOfferId,
+  UnixSeconds,
+  type Pubkey,
+} from "@linky-fit/linkstr";
+
+const invite = (to: Pubkey, offerId: BankOfferId, now: UnixSeconds) =>
+  new BankOfferDraft({
+    to,
+    offerId,
+    status: "offered",
+    amountSat: 10000,
+    fiatAmount: "250.00",
+    currency: "CZK",
+    expiresAtSec: UnixSeconds.make(now + 300),
+  });
 ```
 
-The receipt's `content` is the encoded snapshot JSON; persist it as the offer's local state so the local view and the wire agree byte for byte. To advance an offer you received, build the next draft from the stored snapshot and change only `status` and `text`; every snapshot repeats every field. `encodeBankOfferContent` produces the same JSON without sending, for a local placeholder row.
+Generate a fresh `BankOfferId.make(crypto.randomUUID())` per offer. Every message repeats the same exact terms. Supply an absolute deadline on invitations and selections. Supply the bank QR as `spdPayload` only when selecting a payer. Linkstr adds an optional `["linky", "bank_payment_offer"]` tag. The client id stays local.
 
-### Roles and statuses
+The receipt's `snapshot` is the same fact as an `OwnBankOfferSnapshotConfirmed` inbox echo. Apply either, and any `BankOfferSnapshotReceived` from the peer, with the offer reducer in `@linky-fit/proxy-payment`. Linkstr validates message shape and identifies the author. The application must check the invitation, selection, deadlines and bank instructions before acting.
 
-Two roles: the **offerer** (who needs the bank payment made) and the counterparty. `offerer` is a field on every snapshot, independent of who authored it, because an offer goes to several contacts at once and both sides send statuses. The decoder drops a status authored by the wrong role.
-
-| `BankOfferStatus`   | Sent by      | Meaning                                               | Push-marked |
-| ------------------- | ------------ | ----------------------------------------------------- | ----------- |
-| `offered`           | offerer      | new offer to this contact                             | yes         |
-| `accepted`          | counterparty | I will pay it                                         | yes         |
-| `accepted_by_other` | offerer      | someone else took it (sent to the remaining contacts) | yes         |
-| `bank_details_sent` | offerer      | the payment details went out                          | yes         |
-| `bank_paid`         | counterparty | I paid the bank                                       | yes         |
-| `declined`          | counterparty | not taking it                                         | yes         |
-| `canceled`          | offerer      | offer withdrawn                                       | no          |
-| `settled`           | offerer      | sats sent, done                                       | no          |
-
-`shouldPushBankOfferStatus(status)` encodes the last column; `pushMark` on the draft overrides it.
-
-### Sending
-
-`offerId` stays the same for every snapshot of one offer. `initiatedAtSec` defaults to `sentAt` when `status` is `offered`, `bankPaidAtSec` defaults to `sentAt` when `status` is `bank_paid`, and `statusUpdatedAtSec` is always the send time: the draft's `sentAt`, else now.
-
-Delivery is **recipient first**: the self copy is published only after a relay accepted the counterparty's copy, so your other devices never sync a status the peer did not get. `bank_details_sent` is the exception and goes **self first**: the counterparty's copy is published only after a relay accepted the self copy, so the relay records who received the bank details before they leave the device, and your devices can tell after a crash that the details already have a recipient. Your devices may then hold a `bank_details_sent` the peer never got; resend the details to that same peer. Not an outbox operation; a snapshot that fails is resent by the user or your own timers.
+Correct an `InvalidBankOffer` before retrying. A delivery error can leave one copy published. For `bank_details_sent` Linkstr requires the self copy first, so that a restart can recover the choice. Other steps go to the recipient first. Retry the same action with the same payer and terms. A relay acknowledgement cannot prove either payment. `shouldPushBankOfferStatus` defaults to sending a push marker except for `settled` and `canceled`. Override with `pushMark` when needed.
 
 ### Wire format
 
-Kind 24135. Tags, in order: `p` to, `p` author, `client`, `["offer", offerId]`, `["offerer", offerer]`, `["linky", "bank_payment_offer"]`, `["status", status]`. Content is the snapshot JSON; key order is part of the format and `null` fields are omitted:
-
-```json
-{
-  "amountText": "250 CZK",
-  "offerId": "…",
-  "offererPublicKey": "<hex pubkey>",
-  "status": "offered",
-  "statusUpdatedAtSec": 1758200000,
-  "text": "…",
-  "type": "linky.bank_payment_offer",
-  "version": 1,
-  "initiatedAtSec": 1758200000,
-  "bankPaidAtSec": 1758200300,
-  "expiresAtSec": 1758200600,
-  "extensionSec": 300,
-  "amountSat": 10000,
-  "spdPayload": "SPD*1.0*…",
-  "currency": "CZK"
-}
-```
-
-Decoding requires the marker, the reader among the `p` tags, and `type`, `offerId`, `amountText` plus a known `status` in the content. `offererPublicKey` falls back to the `offerer` tag. Every other field is optional and dropped when malformed rather than failing the snapshot. `currency` is the bank transfer's currency, optional because older clients neither send it nor read it; `amountText` stays the offerer's own rendering of the amount.
-
-### Receiving
-
-`BankOfferSnapshotReceived` is a counterparty's snapshot (`from` authored it); `OwnBankOfferSnapshotConfirmed` is your own snapshot echoed (`to` is the peer). `BankOfferInboxEvent` is their union.
-
-The codec establishes who authored a snapshot and that the role matches the status; it cannot know whether the offer exists or whether the terms changed. Feed every snapshot, live or backfill, idempotently into a reducer that keeps the authorized thread per peer and offer id. `applyBankPaymentOfferSnapshot` from `@linky-fit/proxy-payment` does this, including buffering payer snapshots that arrive before the offerer's during backfill.
-
-Drop reason: `invalid-bank-offer` (wrong `linky` tag, not p-tagged to you, unparsable content, unknown `status`, no valid offerer pubkey, offerer absent from the participants, a status authored by the wrong role, or an own copy without a peer `p` tag).
-
-### Errors
-
-`NoRelayReachable` when the first copy found no accepting relay; the other copy was never attempted and has empty relay lists. That is the counterparty's copy for every status except `bank_details_sent`, where it is the self copy and the peer got nothing. `RecipientNotReached` only comes from `bank_details_sent`: the self copy landed but the counterparty's did not, so resend the details to the same peer. Otherwise keep the previous local status and retry.
+Kind 24140 uses one `p` for the other participant, followed by `offer`, `status`, `sat`, `fiat` (decimal amount and currency), the phase deadline `expires` when applicable, and the optional Linky marker. Order is immaterial. Content is empty except for the raw bank QR on `bank_details_sent`. Malformed messages drop as `invalid-bank-offer`.

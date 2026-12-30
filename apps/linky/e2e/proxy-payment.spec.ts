@@ -309,6 +309,9 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
           account.page.getByTestId("bank-payment-offer-accept"),
         ).toBeEnabled();
       }
+      await expect(b.page.getByTestId("bank-payment-currency")).toHaveText(
+        "1.00 CZK",
+      );
       // Let both acceptances reach the relay before A can close the loser's offer.
       await a.context.setOffline(true);
       try {

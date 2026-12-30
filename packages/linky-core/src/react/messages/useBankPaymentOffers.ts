@@ -15,7 +15,8 @@ import {
 } from "@linky-fit/linkstr-react";
 import {
   activeBankPaymentOffers,
-  applyBankPaymentOfferReceipt,
+  bankPaymentTerms,
+  isBankPaymentOfferExpired,
   applyBankPaymentOfferSnapshot,
   bankPaymentOfferDetailsRecipient,
   bankPaymentOfferedDraft,
@@ -34,7 +35,7 @@ import {
   isBankPaymentOfferCanceled,
   isBankPaymentOfferStaggerQueueOpen,
   ownBankPaymentOfferExpiries,
-  readBankPaymentOfferCurrency,
+  isWholeOfferTerminalStatus,
   recentBankPaymentOfferOutcomesByPeer,
   type AppliedBankPaymentOfferSnapshot,
   type BankPaymentOfferCurrency,
@@ -57,6 +58,8 @@ import { makeLocalId } from "../../utils/validation";
 import {
   BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
   BANK_PAYMENT_OFFER_STAGGER_LOCK_KEY_PREFIX,
+  bankPaymentPayerKey,
+  bankPaymentDebitKey,
   type BankPaymentOfferStorage,
 } from "../../lib/bankPaymentOfferStorage";
 import {
@@ -67,6 +70,7 @@ import {
   type BankPaymentOfferRequest,
   type RequestedBankPaymentOffer,
 } from "../../state/messages/bankOffers";
+import { platformAtom } from "../../state/platform";
 import { currentPubkeyAtom } from "../../state/session/session";
 import { useProvideOwnerCommands } from "../useProvideOwnerCommands";
 import type { LocalNostrMessage } from "../../types/appTypes";
@@ -132,30 +136,25 @@ const useSerialPasses = <Owner>(
 };
 
 /** The payer paid the bank transfer of `me`'s offer, so `me` owes them the sats. */
-const isSettleableBy = (offer: BankPaymentOffer, me: string | null) =>
+const isSettleableBy = (
+  offer: BankPaymentOffer,
+  me: string | null,
+  offers: readonly BankPaymentOffer[],
+) =>
   isFeatureEnabled("proxyPayments") &&
   me !== null &&
   offer.offererPublicKey === me &&
-  offer.status === "bank_paid";
-
-/** The expiry is about to cancel the offer: the deadline of its most advanced phase has passed. */
-const isOwnOfferDue = (
-  offers: readonly BankPaymentOffer[],
-  me: Pubkey,
-  offerId: BankOfferId,
-  nowSec: number,
-) =>
-  ownBankPaymentOfferExpiries(offers, me, nowSec).some(
-    (group) =>
-      group.expiresAtSec <= nowSec &&
-      group.offers.some((offer) => offer.offerId === offerId),
+  offer.status === "bank_paid" &&
+  !offers.some(
+    (other) =>
+      other.offerId === offer.offerId &&
+      (isWholeOfferTerminalStatus(other.status) ||
+        (other.peer !== offer.peer && other.bankDetailsSentAtSec !== null)),
   );
 
 interface UseBankPaymentOffersParams {
   /** False pauses the responder, the stagger and the expiry until it turns true; offers and commands stay. */
   active?: boolean;
-  /** The responder skips an offer whose deadline has passed, so the expiry cancels it before any bank details go out. */
-  leaveDueOffersToExpiry?: boolean;
   currentNsec: string | null;
   setStatus: React.Dispatch<React.SetStateAction<string | null>>;
   /** The offerer's crash-safe records, locks and minimized offers on this device. */
@@ -165,7 +164,7 @@ interface UseBankPaymentOffersParams {
 
 export const useBankPaymentOffers = ({
   active = true,
-  leaveDueOffersToExpiry = false,
+
   currentNsec,
   setStatus,
   storage,
@@ -212,12 +211,7 @@ export const useBankPaymentOffers = ({
     (event: BankOfferInboxEvent): AppliedBankPaymentOfferSnapshot[] => {
       if (!myPubHex) return [];
       const current = readState();
-      const result = applyBankPaymentOfferSnapshot(
-        current,
-        event,
-        myPubHex,
-        nowSeconds(),
-      );
+      const result = applyBankPaymentOfferSnapshot(current, event, myPubHex);
       if (result.state !== current) update(result.state);
       return [...result.accepted];
     },
@@ -231,15 +225,10 @@ export const useBankPaymentOffers = ({
     ): Promise<BankPaymentOffer | null> => {
       const exit = await sendBankOffer(draft);
       if (!Exit.isSuccess(exit)) return null;
-      const result = applyBankPaymentOfferReceipt(
-        readState(),
-        peer,
-        exit.value,
-      );
-      update(result.state);
-      return result.offer;
+      applySnapshot(exit.value.snapshot);
+      return findBankPaymentOffer(readState().offers, peer, draft.offerId);
     },
-    [readState, sendBankOffer, update],
+    [applySnapshot, readState, sendBankOffer],
   );
 
   const resolveOffer = React.useCallback(
@@ -285,7 +274,21 @@ export const useBankPaymentOffers = ({
             ownerPubkey: myPubHex ?? "",
             peer: offer.peer,
           });
-          if (!reserved) {
+          if (
+            !reserved ||
+            !myPubHex ||
+            !isMutual(offer.peer) ||
+            !readState().offers.includes(offer) ||
+            bankPaymentOffersOf(readState().offers, offer.offerId).some((o) =>
+              isWholeOfferTerminalStatus(o.status),
+            ) ||
+            !registry
+              .get(platformAtom)
+              .kv.trySetItem(
+                bankPaymentPayerKey(myPubHex, offer.offerId),
+                offer.peer,
+              )
+          ) {
             setStatus(t("spdPaymentOfferFailed"));
             return false;
           }
@@ -320,85 +323,120 @@ export const useBankPaymentOffers = ({
       }
       return false;
     },
-    [isMutual, myPubHex, publish, setStatus, storage, t],
+    [isMutual, myPubHex, publish, setStatus, storage, t, readState, registry],
   );
 
-  // UI rows only name the thread; every field comes from the authenticated state.
-  const respondToBankPaymentOffer = React.useCallback(
-    async (
-      message: LocalNostrMessage,
-      nextStatus: BankOfferStatus,
-      options?: BankPaymentOfferResponseOptions,
-    ): Promise<boolean> => {
-      const offer = resolveOffer(message);
-      if (offer) return respondToOffer(offer, nextStatus, options);
-      setStatus(t("spdPaymentOfferFailed"));
-      return false;
+  const closeGroup = React.useCallback(
+    async (offer: BankPaymentOffer, status: "settled" | "canceled") => {
+      const group = bankPaymentOffersOf(readState().offers, offer.offerId);
+      if (
+        offer.offererPublicKey !== myPubHex ||
+        group.some(
+          (o) => isWholeOfferTerminalStatus(o.status) && o.status !== status,
+        )
+      )
+        return false;
+      const { targets, alreadyDone } = bankPaymentOfferGroupResponses(
+        group,
+        offer.offerId,
+        status,
+      );
+      if (
+        status === "settled" &&
+        !alreadyDone &&
+        !isSettleableBy(offer, myPubHex, group)
+      )
+        return false;
+      let sent = alreadyDone;
+      for (const target of targets) {
+        const ok = await respondToOffer(target.offer, status, {
+          withPush: target.withPush,
+        });
+        if (!ok && target.offer.bankDetailsSentAtSec !== null) return false;
+        sent ||= ok;
+      }
+      return sent;
     },
-    [resolveOffer, respondToOffer, setStatus, t],
+    [myPubHex, readState, respondToOffer],
   );
 
+  // UI rows only name the thread. Every field comes from authenticated state.
   const respondToBankPaymentOfferWithGroupState = React.useCallback(
     async (
       message: LocalNostrMessage,
       nextStatus: BankOfferStatus,
       options?: BankPaymentOfferResponseOptions,
-    ): Promise<boolean> => {
-      if (nextStatus !== "canceled" && nextStatus !== "settled") {
-        return respondToBankPaymentOffer(message, nextStatus, options);
-      }
+    ) => {
       const offer = resolveOffer(message);
       if (!offer) {
         setStatus(t("spdPaymentOfferFailed"));
         return false;
       }
-      const { alreadyDone, targets } = bankPaymentOfferGroupResponses(
-        readState().offers,
-        offer.offerId,
-        nextStatus,
-      );
-      let sentAny = alreadyDone;
-      for (const target of targets) {
-        const sent = await respondToOffer(target.offer, nextStatus, {
-          ...(options?.spdPayload === undefined
-            ? {}
-            : { spdPayload: options.spdPayload }),
-          withPush: target.withPush,
-        });
-        sentAny = sentAny || sent;
+      if (nextStatus === "settled") return closeGroup(offer, nextStatus);
+      if (nextStatus === "canceled" && myPubHex) {
+        const { offerId } = offer;
+        try {
+          return await storage.withLeaseLock({
+            key: `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.${offerId}`,
+            timeoutMs: 0,
+            fn: async () => {
+              const { kv } = registry.get(platformAtom);
+              if (kv.getItem(bankPaymentDebitKey(offerId)) !== null)
+                return false;
+              const owner =
+                kv.getItem(bankPaymentPayerKey(myPubHex, offerId)) ||
+                (await storage.readBankPaymentOfferSpdRecord({
+                  ownerPubkey: myPubHex,
+                  offerId,
+                }));
+              return (
+                !!owner &&
+                readState().offers.includes(offer) &&
+                closeGroup(offer, "canceled")
+              );
+            },
+          });
+        } catch {
+          return false;
+        }
       }
-      return sentAny;
+      return respondToOffer(offer, nextStatus, options);
     },
     [
-      readState,
+      closeGroup,
       resolveOffer,
-      respondToBankPaymentOffer,
       respondToOffer,
       setStatus,
       t,
+      storage,
+      registry,
+      myPubHex,
+      readState,
     ],
   );
 
   const getBankPaymentOfferForSettlement = React.useCallback(
     (message: LocalNostrMessage): BankPaymentOffer | null => {
       const offer = resolveOffer(message);
-      return offer && isSettleableBy(offer, myPubHex) ? offer : null;
+      return offer && isSettleableBy(offer, myPubHex, readState().offers)
+        ? offer
+        : null;
     },
-    [myPubHex, resolveOffer],
+    [myPubHex, resolveOffer, readState],
   );
 
   const sendOffered = React.useCallback(
     async (args: {
-      amountSat: number | null;
-      amountText: string;
-      currency: BankPaymentOfferCurrency | null;
+      amountSat: number;
+      fiatAmount: string;
+      currency: BankPaymentOfferCurrency;
       expiresAtSec?: number;
       offerId: BankOfferId;
       offerer: Pubkey;
       to: Pubkey;
     }): Promise<BankPaymentOffer | null> => {
       if (!isMutual(args.to)) return null;
-      const draft = bankPaymentOfferedDraft(args);
+      const draft = bankPaymentOfferedDraft({ ...args, nowSec: nowSeconds() });
       return draft ? publish(args.to, draft) : null;
     },
     [isMutual, publish],
@@ -481,8 +519,8 @@ export const useBankPaymentOffers = ({
                 if (isCancelled()) return;
                 const sent = await sendOffered({
                   amountSat: locked.amountSat,
-                  amountText: locked.amountText,
-                  currency: locked.currency ?? null,
+                  fiatAmount: locked.fiatAmount,
+                  currency: locked.currency,
                   expiresAtSec: locked.expiresAtSec,
                   offerId: locked.offerId,
                   offerer: me,
@@ -548,7 +586,11 @@ export const useBankPaymentOffers = ({
             record.offerId === offerId &&
             isBankPaymentOfferStaggerQueueOpen(record, threads),
         );
-        const peer = livePeer ?? (hasQueuedPeers ? threads[0]?.peer : null);
+        const selected = threads.find((o) => o.status === "bank_details_sent");
+        const peer =
+          selected?.peer ??
+          livePeer ??
+          (hasQueuedPeers ? threads[0]?.peer : null);
         const chatId = peer ? contactIdFor(peer) : null;
         if (chatId) return { chatId, offerId };
       }
@@ -562,20 +604,21 @@ export const useBankPaymentOffers = ({
       args: BankPaymentOfferRequest,
       spdPayload: string,
     ): Promise<RequestedBankPaymentOffer | null> => {
-      const amountSatRaw = Number(args.amountSat ?? 0);
-      const amountSat =
-        Number.isFinite(amountSatRaw) && amountSatRaw > 0
-          ? Math.round(amountSatRaw)
-          : null;
-      const amountText = args.amountText.trim();
-      const currency = readBankPaymentOfferCurrency(args.currency);
-      const delaySec = clampBankPaymentOfferStaggerDelaySec(
-        Number(args.staggerDelaySec ?? 0),
-      );
-      if (!amountText) {
+      const amountSat = args.amountSat;
+      const terms = bankPaymentTerms(spdPayload);
+      if (
+        !terms ||
+        !amountSat ||
+        !Number.isSafeInteger(amountSat) ||
+        amountSat < 1
+      ) {
         setStatus(t("spdPaymentOfferMissingAmount"));
         return null;
       }
+      const { fiatAmount, currency } = terms;
+      const delaySec = clampBankPaymentOfferStaggerDelaySec(
+        Number(args.staggerDelaySec ?? 0),
+      );
       if (args.contacts.length === 0) {
         setStatus(t("spdPaymentOfferFailed"));
         return null;
@@ -623,7 +666,7 @@ export const useBankPaymentOffers = ({
           }
           const sent = await sendOffered({
             amountSat,
-            amountText,
+            fiatAmount,
             currency,
             offerId,
             offerer: myPubHex,
@@ -643,7 +686,7 @@ export const useBankPaymentOffers = ({
 
         const queue = bankPaymentOfferStaggerQueue({
           amountSat,
-          amountText,
+          fiatAmount,
           currency,
           delaySec,
           firstSentAtSec: first.sentAtSec,
@@ -768,10 +811,13 @@ export const useBankPaymentOffers = ({
         // A pin or a previous delivery always takes priority over a new acceptance.
         const eligible = group.filter(
           (offer) =>
-            record.pin ||
             offer.status !== "accepted" ||
-            offer.bankDetailsSentAtSec !== null ||
-            isMutual(offer.peer),
+            (isMutual(offer.peer) &&
+              !isBankPaymentOfferExpired(
+                offer,
+                offer.createdAtSec,
+                nowSeconds(),
+              )),
         );
         const [step] = bankPaymentOfferResponderSteps(eligible, me);
         if (!step) return false;
@@ -779,7 +825,15 @@ export const useBankPaymentOffers = ({
           step,
           record.pin ?? null,
         );
-        if (!recipient) return false;
+        if (
+          !recipient ||
+          isBankPaymentOfferExpired(
+            recipient,
+            recipient.createdAtSec,
+            nowSeconds(),
+          )
+        )
+          return false;
         const sent = await respondToOffer(recipient, "bank_details_sent", {
           spdPayload: record.spdPayload,
         });
@@ -800,11 +854,6 @@ export const useBankPaymentOffers = ({
         for (const step of steps) {
           if (isCancelled()) return null;
           if (step.ended || (!step.winner && !step.candidate)) continue;
-          if (
-            leaveDueOffersToExpiry &&
-            isOwnOfferDue(readState().offers, me, step.offerId, nowSeconds())
-          )
-            continue;
           try {
             await storage.withLeaseLock({
               key: `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.${step.offerId}`,
@@ -837,59 +886,50 @@ export const useBankPaymentOffers = ({
     },
   );
 
+  const kickExpiry = useSerialPasses(watcherPubHex, async (me, isCancelled) => {
+    let delay = Infinity;
+    for (const group of ownBankPaymentOfferExpiries(readState().offers, me)) {
+      if (isCancelled()) return null;
+      const first = group.offers[0];
+      if (!first) continue;
+      const remaining = group.expiresAtSec * 1000 - Date.now();
+      if (remaining > 0) {
+        delay = Math.min(delay, remaining);
+        continue;
+      }
+      const { offerId } = first;
+      try {
+        await storage.withLeaseLock({
+          key: `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.${offerId}`,
+          timeoutMs: 0,
+          fn: async () => {
+            const record = await storage.readBankPaymentOfferSpdRecord({
+              ownerPubkey: me,
+              offerId,
+            });
+            if (!record || record.pin || isCancelled()) return;
+            const due = ownBankPaymentOfferExpiries(
+              readState().offers,
+              me,
+            ).some(
+              (g) => g.expiresAtSec <= nowSeconds() && g.offers.includes(first),
+            );
+            if (due && !(await closeGroup(first, "canceled")))
+              delay = Math.min(delay, RESPONDER_RETRY_MS);
+          },
+        });
+      } catch {
+        delay = Math.min(delay, RESPONDER_RETRY_MS);
+      }
+    }
+    return Number.isFinite(delay) ? Math.min(delay, 2_147_483_647) : null;
+  });
+
   React.useEffect(() => {
     kickResponder();
     kickStaggeredOffers();
-  }, [kickResponder, kickStaggeredOffers, mutualContacts, offers]);
-
-  const expiryGroups = React.useMemo(
-    () =>
-      watcherPubHex
-        ? ownBankPaymentOfferExpiries(offers, watcherPubHex, nowSeconds())
-        : [],
-    [offers, watcherPubHex],
-  );
-  const expiryInFlightRef = React.useRef(false);
-
-  React.useEffect(() => {
-    const nextExpiryAtSec = Math.min(
-      ...expiryGroups.map((group) => group.expiresAtSec),
-    );
-    if (!Number.isFinite(nextExpiryAtSec)) return;
-
-    let cancelled = false;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const expireDueGroups = () => {
-      if (cancelled) return;
-      if (expiryInFlightRef.current) {
-        timeoutId = setTimeout(expireDueGroups, 100);
-        return;
-      }
-      expiryInFlightRef.current = true;
-      void (async () => {
-        try {
-          const nowSec = nowSeconds();
-          for (const group of expiryGroups) {
-            if (group.expiresAtSec > nowSec) continue;
-            for (const offer of group.offers) {
-              if (cancelled) return;
-              await respondToOffer(offer, "canceled");
-            }
-          }
-        } finally {
-          expiryInFlightRef.current = false;
-        }
-      })();
-    };
-    timeoutId = setTimeout(
-      expireDueGroups,
-      Math.max(0, nextExpiryAtSec * 1000 - Date.now()),
-    );
-    return () => {
-      cancelled = true;
-      clearTimeout(timeoutId);
-    };
-  }, [expiryGroups, respondToOffer]);
+    kickExpiry();
+  }, [kickExpiry, kickResponder, kickStaggeredOffers, mutualContacts, offers]);
 
   useProvideOwnerCommands(bankOfferCommandsAtom, {
     requestBankPaymentOffer,
@@ -977,12 +1017,7 @@ export const useBankOfferCommands = () => {
 
 /** What settling an offer from a chat row needs, for a wallet owner that does not run the offer watchers. */
 export const useBankPaymentOfferSettlement = () => {
-  const offers = useAtomValue(
-    bankPaymentOfferStateAtom,
-    (state) => state.offers,
-  );
-  const { pubkeyFor } = useAtomValue(contactPubkeysAtom);
-  const myPubHex = useAtomValue(currentPubkeyAtom);
+  const registry = React.useContext(RegistryContext);
   const { respondToBankPaymentOffer } = useBankOfferCommands();
   return React.useMemo(
     () => ({
@@ -990,15 +1025,22 @@ export const useBankPaymentOfferSettlement = () => {
         message: LocalNostrMessage,
       ): BankPaymentOffer | null => {
         const offerId = decodeBankPaymentOffer(message.content)?.offerId;
-        const peer = pubkeyFor(message.contactId);
+        const peer = registry
+          .get(contactPubkeysAtom)
+          .pubkeyFor(message.contactId);
+        const { offers } = registry.get(bankPaymentOfferStateAtom);
+        const myPubHex = registry.get(currentPubkeyAtom);
         const offer =
           offerId && peer ? findBankPaymentOffer(offers, peer, offerId) : null;
-        return offer && isSettleableBy(offer, myPubHex) ? offer : null;
+        return offer && isSettleableBy(offer, myPubHex, offers) ? offer : null;
       },
       isBankPaymentOfferCanceled: (offerId: BankOfferId) =>
-        isBankPaymentOfferCanceled(offers, offerId),
+        isBankPaymentOfferCanceled(
+          registry.get(bankPaymentOfferStateAtom).offers,
+          offerId,
+        ),
       respondToBankPaymentOfferWithGroupState: respondToBankPaymentOffer,
     }),
-    [myPubHex, offers, pubkeyFor, respondToBankPaymentOffer],
+    [registry, respondToBankPaymentOffer],
   );
 };

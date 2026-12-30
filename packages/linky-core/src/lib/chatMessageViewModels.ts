@@ -391,6 +391,7 @@ const buildFreshChatMessageViewModels = ({
       parsed.bankPaymentOfferInfo?.offererPublicKey ?? ""
     ).trim();
     const canSettleBankPaymentOffer =
+      message.localOnly === true &&
       parsed.bankPaymentOfferInfo?.status === "bank_paid" &&
       ((Boolean(offererPublicKey) && offererPublicKey === chatOwnPubkeyHex) ||
         message.direction === "out");

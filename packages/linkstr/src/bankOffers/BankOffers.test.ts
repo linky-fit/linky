@@ -1,5 +1,5 @@
 import { Effect, Exit, Layer } from "effect";
-import { ClientId, RelayUrl } from "../domain/primitives";
+import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { NostrTransport } from "../services/NostrTransport";
@@ -39,10 +39,12 @@ const makeDraft = (status: BankOfferStatus): BankOfferDraft =>
   new BankOfferDraft({
     to: bob.pubkey,
     offerId,
-    offerer: alice.pubkey,
     status,
-    amountText: "1 000 Kč",
-    text: "verbatim text",
+    amountSat: 10000,
+    fiatAmount: "250.00",
+    currency: "CZK",
+    spdPayload: "SPD*test",
+    expiresAtSec: UnixSeconds.make(2100000000),
     clientId,
   });
 

@@ -1,7 +1,7 @@
 # Proposing private proxy payments on Nostr
 
 [XX.md](./XX.md) is a standalone draft Nostr Implementation Possibility
-(NIP). [24135.yaml](./24135.yaml) describes the inner rumor for the kind
+(NIP). [24140.yaml](./24140.yaml) describes the inner rumor for the kind
 registry. Neither identifier is reserved. This directory is a proposal for
 review in Linky. Upstream submissions are separate.
 
@@ -17,43 +17,26 @@ clients need to agree on.
 | Shared behavior | Left to implementations |
 | --- | --- |
 | [NIP-17 inboxes](https://github.com/nostr-protocol/nips/blob/master/17.md) and [NIP-59 gift wraps](https://github.com/nostr-protocol/nips/blob/master/59.md) | How to find and trust peers, advertise currencies, schedule invitations or notify people |
-| Snapshot fields, author roles, deadlines, single selection and final outcomes | Pricing, choice among acceptances, storage, locks, retry schedules and ordering of copy publication |
+| Message fields, author roles, deadlines, single selection and final outcomes | Pricing, choice among acceptances, storage, locks, retry schedules and ordering of copy publication |
 | Passing intact bank instructions only to the selected payer | Supported [bank QR formats](../../packages/proxy-payment/docs/bank-qr.md), bank apps and verification procedures |
 | Agreed reimbursement in sats and its reported outcome | Wallet, mint, fees and reimbursement method. [NIP-47](https://github.com/nostr-protocol/nips/blob/master/47.md) and [NUT-18](https://github.com/cashubtc/nuts/blob/main/18.md) cover separate wallet and payment request concerns. |
 
-### Compatibility with Linky
+### Linky implementation
 
-The [wire codec](../../packages/linkstr/docs/payment-kinds.md#bank-offers)
-already emits kind `24135` with the two literal Linky markers. Changing either
-would make deployed clients drop messages. The private JSON snapshots also
-preserve the existing offer history. Linky's encoder fixes field order and
-includes an opaque `client` id. Readers hash the exact received string.
-New senders can omit that tag to avoid confusion with
-[NIP-89 attribution](https://github.com/nostr-protocol/nips/blob/master/89.md#client-tag).
-Linky's push marker, kind `24133` payment notice, listings document and
-Cashu token delivery are outside this proposal.
+The [codec](../../packages/linkstr/docs/payment-kinds.md#bank-offers) and
+[offer rules](../../packages/proxy-payment/docs/offers.md) use proposed
+kind `24140`. It replaces Linky's private kind `24135`, also used by
+[Noauth](https://github.com/nostrband/noauth/blob/4d3f9a12ed036f6fea6965fc8a303c779ea1bd16/packages/backend/src/enclave.ts#L8-L22).
+Only kind `1059` reaches relays. Old clients cannot participate. Finish
+outstanding offers before upgrading both peers. Never resend an old offer
+under a new id without checking whether the bank transfer already happened.
 
-The draft describes a stricter profile of the [current exchange](../../packages/proxy-payment/docs/offers.md).
-Linky can display incomplete older messages and accepts some inconsistent
-metadata the draft rejects. Its local reservation and self-copy-first send
-help recover from failure but cannot arbitrate independent devices.
-Linky also checks for mutual contacts before sending, accepting and
-disclosing details. A compatible codec alone won't satisfy that policy.
-
-Linky's timestamp ordering can let a later extension hide an acceptance
-or payment report. Simultaneous extensions can depend on delivery order.
-Linky also times out `bank_paid`, so it can cancel an offer after payment
-or drop a late report. The draft keeps the reply, takes the greatest
-deadline and leaves payment reports untimed. Do not claim full conformance
-or count two packages as two clients.
-
-### Kind number overlap
-
-`24135` falls in [NIP-01's ephemeral range](https://github.com/nostr-protocol/nips/blob/master/01.md#kinds).
-Only kind `1059` reaches relays here. [Noauth's enclave client](https://github.com/nostrband/noauth/blob/4d3f9a12ed036f6fea6965fc8a303c779ea1bd16/packages/backend/src/enclave.ts#L8-L22)
-also uses `24135` for a remote signer. The proposed schema applies only
-to decrypted proxy payment rumors. A global relay rule for `24135` could
-reject unrelated traffic.
+Linky adds an optional `["linky", "bank_payment_offer"]` tag. Neither
+that marker nor push notifications, kind `24133` payment notices, mutual
+contacts, the five-minute default or Cashu token delivery are required
+for interoperability. Linky pins the payer on one device and requires
+that device for reimbursement. After a crash with an uncertain payment,
+check wallet history and reconcile with the payer before paying manually.
 
 ## How to submit
 
@@ -61,9 +44,9 @@ reject unrelated traffic.
    [registry](https://github.com/nostr-protocol/registry-of-kinds/blob/master/schema.yaml)
    and open PRs in [both](https://github.com/nostr-protocol/nips/pulls)
    [repositories](https://github.com/nostr-protocol/registry-of-kinds/pulls)
-   for equivalent proposals and kind conflicts. Search for `24135`,
+   for equivalent proposals and kind conflicts. Search for `24140`,
    `bank_payment_offer` and proxy payments. Coordinate any collision before
-   changing a deployed identifier.
+   using a new identifier.
 2. Fork [nostr-protocol/nips](https://github.com/nostr-protocol/nips).
    Branch from current `master`, copy only [XX.md](./XX.md) to the root and
    change the NIP links to relative paths such as `17.md`. Add
@@ -75,17 +58,14 @@ reject unrelated traffic.
    difference from NIP-69, link the implementation at a specific commit and
    state what has actually been tested. Existing relays see only kind
    `1059`. No new relay messages are required.
-4. Raise the overlap with [registry maintainers](https://github.com/nostr-protocol/registry-of-kinds#how-to-add-a-kind).
-   Agree on a way to represent the rumor separately before proposing a
-   global entry. If the registry cannot distinguish the two uses, keep
-   the schema local pending agreement on a distinct kind and migration.
-   For a separate registry PR, insert the indented block from [24135.yaml](./24135.yaml)
+4. Follow the [registry instructions](https://github.com/nostr-protocol/registry-of-kinds#how-to-add-a-kind)
+   in a separate PR. Insert the indented block from [24140.yaml](./24140.yaml)
    under the existing `kinds:` in `schema.yaml`, keeping numeric order.
    Run `printf '' | nak validate --schema ./schema.yaml` from the registry
    checkout with [nak](https://github.com/fiatjaf/nak). Also pipe the
    example rumor as one line into the same validator. Link the NIP PR,
    known implementations and any verifiable usage figures. Cross-link both
-   PRs. The schema checks tag shapes and JSON syntax. Clients must still
+   PRs. The schema checks basic tag shapes. Clients must still
    enforce the two participants, content, authorization and transitions.
 
 ## Evidence for acceptance
@@ -115,6 +95,6 @@ without publishing private traffic. No real money is needed.
 - Delay `bank_paid` past the details deadline. The report still requires
   verification. If cancellation arrived first, retain the report for
   reconciliation and keep the offer closed.
-- Try a changed sat amount, wrong author, mismatched tag and unsupported
+- Try a changed sat amount, wrong author, duplicate tag and unsupported
   bank QR. None may lead to payment. Cancel before delayed details arrive
   and confirm they cannot reopen the offer.

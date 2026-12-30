@@ -1287,13 +1287,15 @@ export const de = {
     "Deine Kontakte können das Angebot nicht mehr annehmen. Wer es schon angenommen hat, erfährt, dass er die Banküberweisung nicht senden soll.",
   bankPaymentOfferNotPaidConfirmTitle: "Zahlung nicht angekommen?",
   bankPaymentOfferNotPaidConfirmBody:
-    "Der Zahler erfährt, dass die Banküberweisung nicht angekommen ist, und du schickst ihm keine Sats. Fahre nur fort, wenn du die Zahlung wirklich nicht auf deinem Konto siehst.",
+    "Kläre mit dem Zahler, dass keine Überweisung läuft. Ein Abbruch stoppt die Erstattung, kann aber keine Überweisung rückgängig machen.",
   bankPaymentOfferDetails: "Zahlungsdetails",
   bankPaymentOfferQr: "QR-Code der Banküberweisung",
   bankPaymentOfferMarkPaid: "Ich habe bezahlt",
   bankPaymentOfferSettle: "{amount} Sats senden",
+  bankPaymentOfferOriginalDevice:
+    "Sende die Sats von dem Gerät, das die Bankdaten geteilt hat.",
   bankPaymentOfferSettleNotSent:
-    "Die Sats wurden nicht gesendet, das Angebot bleibt daher offen. Ein erneutes Erledigen sendet einen neuen Token; der jetzt erstellte bleibt im Verlauf, wo du ihn zurückfordern kannst.",
+    "Prüfe den Zahlungsverlauf und kontaktiere den Zahler vor einem weiteren Versuch. Ein Token könnte bereits existieren.",
   bankPaymentOfferRejectedTitle: "Zahlung nicht eingegangen",
   bankPaymentOfferRejectedDescription:
     "Laut {name} ist die Zahlung nicht eingegangen. Falls du überwiesen hast, klärt das im Chat.",

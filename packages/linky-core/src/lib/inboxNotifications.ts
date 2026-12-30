@@ -221,6 +221,18 @@ export const notifyBankOfferSnapshot = (
   }
   if (isTerminalBankPaymentOfferStatus(offer.status)) {
     if (
+      offer.status === "canceled" &&
+      offer.bankPaidAtSec &&
+      scope.isOutgoing &&
+      !scope.isSelfAuthored
+    ) {
+      notifyOffer(
+        ctx.t("bankPaymentOfferStatusBankPaid") +
+          " · " +
+          ctx.t("bankPaymentOfferStatusCanceled"),
+      );
+    }
+    if (
       offer.status === "accepted_by_other" &&
       !scope.isOutgoing &&
       !scope.isSelfAuthored &&
@@ -242,18 +254,19 @@ export const notifyBankOfferSnapshot = (
   }
 
   if (scope.isSelfAuthored) return;
+  const label = readOnlyBankPaymentOfferLabel(offer, !scope.isOutgoing, ctx.t);
   if (!activeChat && !activeOffer) {
     showVisibleToast(
       ctx,
       ctx
         .t("chatIncomingMessageToast")
         .replace("{name}", senderLabel(ctx, scope.peerPubkey))
-        .replace("{message}", offer.text),
+        .replace("{message}", label),
     );
   }
   void ctx.maybeShowPwaNotification(
     notificationTitle(ctx, scope.peerPubkey),
-    offer.text,
+    label,
     offer.snapshotId,
   );
 };

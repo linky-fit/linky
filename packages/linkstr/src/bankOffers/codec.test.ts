@@ -1,123 +1,103 @@
 import { Result } from "effect";
 import { getEventHash } from "nostr-tools";
-import { ClientId, UnixSeconds } from "../domain/primitives";
-import { decodeBankOfferRumor, encodeBankOfferRumor } from "./codec";
+import { UnixSeconds } from "../domain/primitives";
 import { makeIdentity } from "../testing";
+import { decodeBankOfferRumor, encodeBankOfferRumor } from "./codec";
 import { BankOfferDraft, BankOfferId } from "./domain";
 
-const alice = makeIdentity();
-const bob = makeIdentity();
+const alice = makeIdentity().pubkey;
+const bob = makeIdentity().pubkey;
 const sentAt = UnixSeconds.make(1_754_000_000);
-const clientId = ClientId.make("client-1");
-const offerId = BankOfferId.make("offer-1");
-
 const draft = new BankOfferDraft({
-  to: bob.pubkey,
-  offerId,
-  offerer: alice.pubkey,
-  status: "bank_paid",
-  amountText: "1 000 Kč",
-  text: "Bankovní platba byla označena jako zaplacená.",
-  amountSat: 50_000,
-  initiatedAtSec: UnixSeconds.make(sentAt - 120),
+  to: bob,
+  offerId: BankOfferId.make("offer-1"),
+  status: "offered",
+  amountSat: 10000,
+  fiatAmount: "250.00",
+  currency: "CZK",
   expiresAtSec: UnixSeconds.make(sentAt + 300),
-  extensionSec: 60,
-  spdPayload: "SPD*1.0*ACC:CZ123",
 });
+const rumor = encodeBankOfferRumor(draft, alice, sentAt);
 
-describe("bank offer rumor encoding", () => {
-  it("preserves the legacy tag and content key order exactly", () => {
-    const rumor = encodeBankOfferRumor(draft, alice.pubkey, sentAt, clientId);
-
-    expect(rumor.tags).toEqual([
-      ["p", bob.pubkey],
-      ["p", alice.pubkey],
-      ["client", clientId],
-      ["offer", offerId],
-      ["offerer", alice.pubkey],
-      ["linky", "bank_payment_offer"],
-      ["status", "bank_paid"],
-    ]);
-    expect(rumor.content).toBe(
-      `{"amountText":"1 000 Kč","offerId":"offer-1","offererPublicKey":"${alice.pubkey}","status":"bank_paid","statusUpdatedAtSec":1754000000,"text":"Bankovní platba byla označena jako zaplacená.","type":"linky.bank_payment_offer","version":1,"initiatedAtSec":1753999880,"bankPaidAtSec":1754000000,"expiresAtSec":1754000300,"extensionSec":60,"amountSat":50000,"spdPayload":"SPD*1.0*ACC:CZ123"}`,
-    );
+describe("proxy payment rumors", () => {
+  it("binds the peer and exact terms without exposing bank details or depending on Linky tags", () => {
+    expect(rumor.content).toBe("");
     expect(rumor.id).toBe(getEventHash(rumor));
+    expect(rumor.tags).toEqual([
+      ["p", bob],
+      ["offer", "offer-1"],
+      ["status", "offered"],
+      ["sat", "10000"],
+      ["fiat", "250.00", "CZK"],
+      ["expires", String(sentAt + 300)],
+      ["linky", "bank_payment_offer"],
+    ]);
+    const standard = { ...rumor, tags: rumor.tags.slice(0, -1) };
+    standard.id = getEventHash(standard);
+    expect(
+      Result.getOrThrow(decodeBankOfferRumor(standard, bob)),
+    ).toMatchObject({
+      from: alice,
+      offerer: alice,
+      amountSat: 10000,
+      fiatAmount: "250.00",
+      currency: "CZK",
+    });
+    expect(
+      Result.getOrThrow(decodeBankOfferRumor(standard, alice)),
+    ).toMatchObject({ to: bob });
+    expect(
+      Result.isFailure(decodeBankOfferRumor(standard, makeIdentity().pubkey)),
+    ).toBe(true);
   });
-});
 
-describe("bank offer rumor decoding", () => {
-  it("round-trips the encoded snapshot", () => {
-    const rumor = encodeBankOfferRumor(
-      new BankOfferDraft({ ...draft, to: alice.pubkey }),
-      bob.pubkey,
-      sentAt,
-      clientId,
-    );
-
-    expect(decodeBankOfferRumor(rumor, alice.pubkey)).toEqual(
-      Result.succeed(
-        expect.objectContaining({
-          _tag: "BankOfferSnapshotReceived",
-          snapshotId: rumor.id,
-          from: bob.pubkey,
-          offerId,
-          offerer: alice.pubkey,
-          status: "bank_paid",
-          amountText: "1 000 Kč",
-          text: "Bankovní platba byla označena jako zaplacená.",
-          amountSat: 50_000,
-          initiatedAtSec: sentAt - 120,
-          bankPaidAtSec: sentAt,
-          expiresAtSec: sentAt + 300,
-          extensionSec: 60,
-          spdPayload: "SPD*1.0*ACC:CZ123",
-          statusUpdatedAtSec: sentAt,
-          clientId,
-          sentAt,
-        }),
+  it("rejects ambiguous participants, amounts, statuses, deadlines and misplaced bank data", () => {
+    for (const tag of [
+      ["p", alice],
+      ["sat", "1.5"],
+      ["sat", "9007199254740992"],
+      ["fiat", "0.00", "CZK"],
+      ["status", "unknown"],
+      ["expires", "0"],
+    ]) {
+      const tags = rumor.tags.map((t) => (t[0] === tag[0] ? tag : t));
+      expect(
+        Result.isFailure(decodeBankOfferRumor({ ...rumor, tags }, bob)),
+      ).toBe(true);
+    }
+    for (const tags of [
+      [...rumor.tags, ["p", alice]],
+      [...rumor.tags, ["status", "offered"]],
+      rumor.tags.filter((t) => t[0] !== "expires"),
+    ]) {
+      expect(
+        Result.isFailure(decodeBankOfferRumor({ ...rumor, tags }, bob)),
+      ).toBe(true);
+    }
+    expect(
+      Result.isFailure(
+        decodeBankOfferRumor({ ...rumor, content: "SPD*secret" }, bob),
       ),
-    );
+    ).toBe(true);
   });
 
-  it("decodes the offerer's own self copy as a confirmation addressed to the recipient", () => {
-    const rumor = encodeBankOfferRumor(
-      new BankOfferDraft({ ...draft, status: "offered" }),
-      alice.pubkey,
+  it("only sends instructions on selection and identifies the payer on a reply", () => {
+    const paid = encodeBankOfferRumor(
+      new BankOfferDraft({
+        ...draft,
+        to: alice,
+        status: "bank_paid",
+        spdPayload: "SPD*secret",
+      }),
+      bob,
       sentAt,
-      clientId,
     );
-
-    expect(decodeBankOfferRumor(rumor, alice.pubkey)).toEqual(
-      Result.succeed(
-        expect.objectContaining({
-          _tag: "OwnBankOfferSnapshotConfirmed",
-          to: bob.pubkey,
-          offerer: alice.pubkey,
-        }),
-      ),
-    );
-  });
-});
-
-describe("bank offer author roles", () => {
-  it("rejects a recipient claiming the offerer's status and an outsider paying", () => {
-    const rumor = encodeBankOfferRumor(
-      new BankOfferDraft({ ...draft, to: alice.pubkey, status: "offered" }),
-      bob.pubkey,
-      sentAt,
-      clientId,
-    );
-    expect(decodeBankOfferRumor(rumor, alice.pubkey)).toEqual(
-      Result.fail("invalid-bank-offer"),
-    );
-    const outsiderRumor = encodeBankOfferRumor(
-      new BankOfferDraft({ ...draft, offerer: makeIdentity().pubkey }),
-      alice.pubkey,
-      sentAt,
-      clientId,
-    );
-    expect(decodeBankOfferRumor(outsiderRumor, bob.pubkey)).toEqual(
-      Result.fail("invalid-bank-offer"),
-    );
+    expect(paid.content).toBe("");
+    expect(Result.getOrThrow(decodeBankOfferRumor(paid, alice))).toMatchObject({
+      from: bob,
+      offerer: alice,
+      status: "bank_paid",
+      expiresAtSec: null,
+    });
   });
 });

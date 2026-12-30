@@ -57,6 +57,11 @@ const redactRecord = (value: Record<string, unknown>): unknown => {
   let changed = false;
   const redacted: Record<string, unknown> = {};
   for (const [field, nested] of Object.entries(value)) {
+    if (field === "spdPayload" && typeof nested === "string") {
+      redacted[field] = "[redacted bank instructions]";
+      changed = true;
+      continue;
+    }
     if (isCashuTokenField(field, nested)) {
       redacted[field] = "[redacted cashu token]";
       changed = true;

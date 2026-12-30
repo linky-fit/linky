@@ -1281,13 +1281,15 @@ export const pt = {
     "Seus contatos não poderão mais aceitar a oferta. Quem já aceitou é avisado para não enviar o pagamento bancário.",
   bankPaymentOfferNotPaidConfirmTitle: "O pagamento não chegou?",
   bankPaymentOfferNotPaidConfirmBody:
-    "O pagador é avisado de que o pagamento bancário não chegou, e você não envia os sats. Só continue se realmente não vê o pagamento na sua conta.",
+    "Confirme com o pagador que não há transferência em andamento. O cancelamento impede o reembolso, mas não reverte a transferência.",
   bankPaymentOfferDetails: "Dados do pagamento",
   bankPaymentOfferQr: "QR code do pagamento bancário",
   bankPaymentOfferMarkPaid: "Eu paguei",
   bankPaymentOfferSettle: "Enviar {amount} sats",
+  bankPaymentOfferOriginalDevice:
+    "Envie os sats pelo dispositivo que compartilhou os dados bancários.",
   bankPaymentOfferSettleNotSent:
-    "Os sats não foram enviados, então a oferta continua aberta. Concluir de novo envia um novo token; o criado agora fica no seu histórico, onde você pode recuperá-lo.",
+    "Confira o histórico e fale com o pagador antes de tentar novamente. Pode já existir um token.",
   bankPaymentOfferNotPaid: "Não pago",
   bankPaymentOfferRejectedTitle: "Pagamento não recebido",
   bankPaymentOfferRejectedDescription:

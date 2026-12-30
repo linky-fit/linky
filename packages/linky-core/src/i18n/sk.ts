@@ -1269,13 +1269,15 @@ export const sk = {
     "Kontakty už ponuku nebudú môcť prijať. Kto ju už prijal, dostane správu, aby bankovú platbu neposielal.",
   bankPaymentOfferNotPaidConfirmTitle: "Platba neprišla?",
   bankPaymentOfferNotPaidConfirmBody:
-    "Platiteľ dostane správu, že banková platba neprišla, a satoshi mu nepošlete. Pokračujte len vtedy, keď na účte platbu naozaj nevidíte.",
+    "Overte si s platiteľom, že prevod neprebieha. Zrušenie zastaví vyplatenie satov, ale nevráti bankový prevod.",
   bankPaymentOfferDetails: "Platobné údaje",
   bankPaymentOfferQr: "QR kód bankovej platby",
   bankPaymentOfferMarkPaid: "Zaplatené",
   bankPaymentOfferSettle: "Poslať {amount} sat",
+  bankPaymentOfferOriginalDevice:
+    "Saty pošlite zo zariadenia, ktoré zdieľalo platobné údaje.",
   bankPaymentOfferSettleNotSent:
-    "Saty sa neodoslali, takže ponuka zostáva otvorená. Nové dokončenie pošle nový token; ten vytvorený teraz zostane v histórii, kde ho môžete získať späť.",
+    "Skontrolujte históriu platieb a pred ďalším pokusom kontaktujte platiteľa. Token už mohol vzniknúť.",
   bankPaymentOfferNotPaid: "Nebolo zaplatené",
   bankPaymentOfferRejectedTitle: "Platba neprišla",
   bankPaymentOfferRejectedDescription:

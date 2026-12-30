@@ -1,31 +1,19 @@
-import type {
-  BankOfferInboxEvent,
-  BankOfferReceipt,
-  Pubkey,
-} from "@linky-fit/linkstr";
 import {
-  bankOfferContentFromSnapshot,
-  decodeBankPaymentOffer,
-} from "./content";
+  isOffererBankPaymentOfferStatus,
+  type BankOfferInboxEvent,
+  type Pubkey,
+} from "@linky-fit/linkstr";
+import { isBankPaymentOfferCurrency } from "../bankQr/bankPayment";
+import { bankPaymentTerms } from "./drafts";
 import {
   bankPaymentOffersOf,
   findBankPaymentOffer,
-  isBankPaymentOfferExpired,
-  offerUpdatedAtSec,
-  showsBankPaymentOfferAcceptance,
-  showsBankPaymentOfferBankDetails,
   type BankPaymentOffer,
 } from "./offer";
-import {
-  bankPaymentOfferStatusRank,
-  isOffererBankPaymentOfferStatus,
-  isTerminalBankPaymentOfferStatus,
-  isWholeOfferTerminalStatus,
-} from "./status";
+import { isWholeOfferTerminalStatus } from "./status";
 
 export interface BankPaymentOfferState {
   offers: readonly BankPaymentOffer[];
-  /** Payer snapshots that arrived before their offerer's snapshot, oldest first. */
   pending: readonly BankOfferInboxEvent[];
 }
 
@@ -45,259 +33,190 @@ export interface BankPaymentOfferSnapshotResult {
 }
 
 const MAX_PENDING_SNAPSHOTS = 256;
-
 export const bankPaymentOfferSnapshotPeer = (
   event: BankOfferInboxEvent,
 ): Pubkey =>
   event._tag === "BankOfferSnapshotReceived" ? event.from : event.to;
 
-const upsertOffer = (
-  offers: readonly BankPaymentOffer[],
-  offer: BankPaymentOffer,
-): BankPaymentOffer[] => [
-  ...offers.filter(
-    (existing) =>
-      existing.peer !== offer.peer || existing.offerId !== offer.offerId,
-  ),
-  offer,
-];
+const matchesTerms = (offer: BankPaymentOffer, event: BankOfferInboxEvent) =>
+  offer.offererPublicKey === event.offerer &&
+  offer.amountSat === event.amountSat &&
+  offer.fiatAmount === event.fiatAmount &&
+  offer.currency === event.currency;
 
-const withPending = (
-  state: BankPaymentOfferState,
+const needsHistory = (
   event: BankOfferInboxEvent,
-): BankPaymentOfferState => ({
-  ...state,
-  pending: [
-    ...state.pending.filter(
-      (pending) => pending.snapshotId !== event.snapshotId,
-    ),
-    event,
-  ].slice(-MAX_PENDING_SNAPSHOTS),
-});
-
-type OfferMilestones = Pick<
-  BankPaymentOffer,
-  "acceptedAtSec" | "bankDetailsSentAtSec"
->;
-
-// Each milestone keeps the first send time that proved it; a later status
-// never takes it back.
-const offerMilestones = (
-  known: OfferMilestones | null,
-  info: Pick<BankPaymentOffer, "bankPaidAtSec" | "status">,
-  sentAt: number,
-): OfferMilestones => ({
-  acceptedAtSec:
-    known?.acceptedAtSec ??
-    (showsBankPaymentOfferAcceptance(info) ? sentAt : null),
-  bankDetailsSentAtSec:
-    known?.bankDetailsSentAtSec ??
-    (showsBankPaymentOfferBankDetails(info) ? sentAt : null),
-});
-
-// A stale snapshot still proves how far the peer got; the thread remembers
-// that without changing its status or notifying anyone.
-const withMilestones = (
-  state: BankPaymentOfferState,
-  known: BankPaymentOffer,
-  info: Pick<BankPaymentOffer, "bankPaidAtSec" | "status">,
-  sentAt: number,
-): BankPaymentOfferState => {
-  const milestones = offerMilestones(known, info, sentAt);
-  return milestones.acceptedAtSec === known.acceptedAtSec &&
-    milestones.bankDetailsSentAtSec === known.bankDetailsSentAtSec
-    ? state
-    : {
-        ...state,
-        offers: upsertOffer(state.offers, { ...known, ...milestones }),
-      };
-};
-
-// Snapshot and receipt paths share this check; new staleness rules belong here.
-const isStaleFor = (
-  known: BankPaymentOffer,
-  event: Pick<BankOfferInboxEvent, "sentAt" | "status">,
-  isOfferer: boolean,
-): boolean => {
-  if (
-    isOfferer &&
-    event.status === "accepted_by_other" &&
-    known.status === "accepted"
-  ) {
-    // The offerer's choice overrides a pending acceptance regardless of time.
-    // Do not restore timestamp order here; a late acceptance must not hide it.
-    return false;
+  known: BankPaymentOffer | null,
+  ownOffer: boolean,
+) => {
+  switch (event.status) {
+    case "accepted":
+    case "declined":
+      return !known;
+    case "bank_details_sent":
+      return !ownOffer && !known?.acceptedAtSec;
+    case "bank_paid":
+      return !known?.bankDetailsSentAtSec;
+    default:
+      return false;
   }
-  const knownUpdatedAt = offerUpdatedAtSec(known);
-  return (
-    event.sentAt < knownUpdatedAt ||
-    (event.sentAt === knownUpdatedAt &&
-      bankPaymentOfferStatusRank(event.status) <
-        bankPaymentOfferStatusRank(known.status)) ||
-    (isWholeOfferTerminalStatus(known.status) &&
-      event.status !== known.status) ||
-    (!isOfferer &&
-      event.status !== "bank_paid" &&
-      known.status !== "offered" &&
-      known.status !== event.status)
-  );
 };
 
-/**
- * Authorizes and merges one authenticated snapshot. Offerer snapshots
- * establish the terms; payer snapshots only advance a known offer and cannot
- * change its expiry, extension or bank details. Payer snapshots that arrive
- * before their offerer's wait in `pending` and are replayed once it lands.
- */
+const advance = (
+  known: BankPaymentOffer | null,
+  event: BankOfferInboxEvent,
+) => {
+  if (!known) return true;
+  if (isWholeOfferTerminalStatus(known.status)) return false;
+  if (isWholeOfferTerminalStatus(event.status)) return true;
+  switch (event.status) {
+    case "offered":
+    case "bank_details_sent":
+      if (event.status === known.status)
+        return (event.expiresAtSec ?? 0) > (known.expiresAtSec ?? 0);
+      return (
+        event.status === "bank_details_sent" &&
+        (known.status === "accepted" || known.status === "offered")
+      );
+    case "accepted_by_other":
+      return known.status === "offered" || known.status === "accepted";
+    case "accepted":
+    case "declined":
+      return known.status === "offered";
+    case "bank_paid":
+      return known.status === "bank_details_sent";
+    default:
+      return false;
+  }
+};
+
+const merge = (
+  known: BankPaymentOffer | null,
+  event: BankOfferInboxEvent,
+  peer: Pubkey,
+): BankPaymentOffer | null => {
+  const { status, sentAt, currency } = event;
+  if (!isBankPaymentOfferCurrency(currency)) return null;
+  if (status === "bank_details_sent") {
+    const terms = event.spdPayload ? bankPaymentTerms(event.spdPayload) : null;
+    if (
+      terms?.currency !== currency ||
+      terms.fiatAmount !== event.fiatAmount ||
+      (known?.spdPayload && known.spdPayload !== event.spdPayload)
+    )
+      return null;
+  }
+  const advances = advance(known, event);
+  const acceptedAtSec =
+    known?.acceptedAtSec ?? (status === "accepted" ? sentAt : null);
+  const bankDetailsSentAtSec =
+    known?.bankDetailsSentAtSec ??
+    (status === "bank_details_sent" ? sentAt : null);
+  const bankPaidAtSec =
+    known?.bankPaidAtSec ?? (status === "bank_paid" ? sentAt : null);
+  const current = advances ? status : known?.status;
+  if (!current) return null;
+  const extendsInvitation =
+    status === "offered" &&
+    current === "accepted" &&
+    (event.expiresAtSec ?? 0) > (known?.expiresAtSec ?? 0);
+  if (
+    !advances &&
+    !extendsInvitation &&
+    known?.acceptedAtSec === acceptedAtSec &&
+    known?.bankDetailsSentAtSec === bankDetailsSentAtSec &&
+    known?.bankPaidAtSec === bankPaidAtSec
+  )
+    return null;
+  const amountText = event.fiatAmount + " " + currency;
+  const inheritsDeadline =
+    !extendsInvitation && (!advances || current === "accepted");
+  const info = {
+    offerId: event.offerId,
+    offererPublicKey: event.offerer,
+    amountSat: event.amountSat,
+    amountText,
+    currency,
+    status: current,
+    bankPaidAtSec,
+    initiatedAtSec: known?.initiatedAtSec ?? sentAt,
+    statusUpdatedAtSec: advances
+      ? sentAt
+      : (known?.statusUpdatedAtSec ?? sentAt),
+    expiresAtSec: inheritsDeadline
+      ? (known?.expiresAtSec ?? null)
+      : event.expiresAtSec,
+    spdPayload: known?.spdPayload ?? event.spdPayload,
+  };
+  return {
+    ...info,
+    peer,
+    fiatAmount: event.fiatAmount,
+    acceptedAtSec,
+    bankDetailsSentAtSec,
+    snapshotId: advances
+      ? event.snapshotId
+      : (known?.snapshotId ?? event.snapshotId),
+    createdAtSec: Math.min(known?.createdAtSec ?? sentAt, sentAt),
+    content: JSON.stringify({ type: "linky.bank_payment_offer", ...info }),
+  };
+};
+
 export const applyBankPaymentOfferSnapshot = (
   state: BankPaymentOfferState,
   event: BankOfferInboxEvent,
   me: Pubkey,
-  nowSec: number,
 ): BankPaymentOfferSnapshotResult => {
   const unchanged = { accepted: [], state };
   const peer = bankPaymentOfferSnapshotPeer(event);
-  const author = event._tag === "BankOfferSnapshotReceived" ? event.from : me;
-  const isOfferer = author === event.offerer;
+  const author = event._tag === "BankOfferSnapshotReceived" ? peer : me;
+  const ownOffer = event.offerer === me;
   if (
-    isOfferer !== isOffererBankPaymentOfferStatus(event.status) ||
-    (event.offerer !== peer && event.offerer !== me)
-  ) {
+    peer === me ||
+    (!ownOffer && event.offerer !== peer) ||
+    isOffererBankPaymentOfferStatus(event.status) !== (event.offerer === author)
+  )
     return unchanged;
-  }
-
-  const sameOffer = bankPaymentOffersOf(state.offers, event.offerId);
-  if (sameOffer.some((offer) => offer.offererPublicKey !== event.offerer)) {
-    return unchanged;
-  }
-  const known = findBankPaymentOffer(state.offers, peer, event.offerId);
+  const group = bankPaymentOffersOf(state.offers, event.offerId);
+  if (group.some((offer) => !matchesTerms(offer, event))) return unchanged;
+  const known = findBankPaymentOffer(group, peer, event.offerId);
+  if (known?.snapshotId === event.snapshotId) return unchanged;
   if (
-    known &&
-    (known.amountSat !== event.amountSat ||
-      known.amountText !== event.amountText ||
-      known.initiatedAtSec !== event.initiatedAtSec)
-  ) {
+    group.some((offer) => isWholeOfferTerminalStatus(offer.status)) &&
+    !known &&
+    !isWholeOfferTerminalStatus(event.status) &&
+    event.status !== "bank_details_sent"
+  )
     return unchanged;
-  }
-  if (
-    !isOfferer &&
-    (!known ||
-      (event.status === "bank_paid" &&
-        known.status !== "bank_details_sent" &&
-        known.status !== "bank_paid"))
-  ) {
-    return { accepted: [], state: withPending(state, event) };
-  }
-  if (known && isStaleFor(known, event, isOfferer)) {
+  if (needsHistory(event, known, ownOffer)) {
+    if (state.pending.some((p) => p.snapshotId === event.snapshotId))
+      return unchanged;
     return {
       accepted: [],
-      state: withMilestones(
-        state,
-        known,
-        { bankPaidAtSec: event.bankPaidAtSec, status: event.status },
-        event.sentAt,
-      ),
+      state: {
+        ...state,
+        pending: [...state.pending, event].slice(-MAX_PENDING_SNAPSHOTS),
+      },
     };
   }
-
-  const content = bankOfferContentFromSnapshot({
-    ...event,
-    statusUpdatedAtSec: event.sentAt,
-    ...(isOfferer || !known
-      ? {}
-      : {
-          bankPaidAtSec: event.status === "bank_paid" ? event.sentAt : null,
-          expiresAtSec: known.expiresAtSec,
-          extensionSec: known.extensionSec,
-          spdPayload: known.spdPayload,
-          currency: known.currency,
-        }),
-  });
-  const info = decodeBankPaymentOffer(content);
-  if (!info?.offererPublicKey) return unchanged;
-  // Whole-offer statuses only: one recipient's declined thread must not
-  // swallow another recipient's later acceptance of the offer.
-  if (
-    !isTerminalBankPaymentOfferStatus(info.status) &&
-    (sameOffer.some((offer) => isWholeOfferTerminalStatus(offer.status)) ||
-      isBankPaymentOfferExpired(info, event.sentAt, nowSec))
-  ) {
-    return unchanged;
-  }
-
-  const offer: BankPaymentOffer = {
-    ...info,
-    ...offerMilestones(known, info, event.sentAt),
-    clientId: event.clientId,
-    content,
-    createdAtSec: known
-      ? Math.min(known.createdAtSec, event.sentAt)
-      : event.sentAt,
-    offererPublicKey: info.offererPublicKey,
-    peer,
-    snapshotId: event.snapshotId,
-  };
+  const offer = merge(known, event, peer);
+  if (!offer) return unchanged;
+  const waiting = state.pending.filter(
+    (p) =>
+      p.offerId === event.offerId && bankPaymentOfferSnapshotPeer(p) === peer,
+  );
   let next: BankPaymentOfferState = {
-    offers: upsertOffer(state.offers, offer),
-    pending: state.pending.filter(
-      (pending) => pending.snapshotId !== event.snapshotId,
-    ),
+    offers: [...state.offers.filter((o) => o !== known), offer],
+    pending: state.pending.filter((p) => !waiting.includes(p)),
   };
-  const accepted: AppliedBankPaymentOfferSnapshot[] = [{ event, offer }];
-  if (!isOfferer) return { accepted, state: next };
-
-  const waiting = next.pending
-    .filter(
-      (pending) =>
-        pending.offerId === event.offerId &&
-        bankPaymentOfferSnapshotPeer(pending) === peer,
-    )
-    .sort((left, right) => left.sentAt - right.sentAt);
-  for (const pending of waiting) {
-    next = {
-      ...next,
-      pending: next.pending.filter((candidate) => candidate !== pending),
-    };
-    const replayed = applyBankPaymentOfferSnapshot(next, pending, me, nowSec);
-    next = replayed.state;
-    accepted.push(...replayed.accepted);
+  const accepted: AppliedBankPaymentOfferSnapshot[] =
+    offer.snapshotId === event.snapshotId || event.status === "bank_paid"
+      ? [{ offer, event }]
+      : [];
+  for (const pending of waiting.sort((a, b) => a.sentAt - b.sentAt)) {
+    const replay = applyBankPaymentOfferSnapshot(next, pending, me);
+    next = replay.state;
+    accepted.push(...replay.accepted);
   }
-  return { accepted, state: next };
-};
-
-/** Records a snapshot this device just published; the wire content is trusted as sent. */
-export const applyBankPaymentOfferReceipt = (
-  state: BankPaymentOfferState,
-  peer: Pubkey,
-  receipt: BankOfferReceipt,
-): { offer: BankPaymentOffer | null; state: BankPaymentOfferState } => {
-  const info = decodeBankPaymentOffer(receipt.content);
-  if (!info?.offererPublicKey) return { offer: null, state };
-
-  const known = findBankPaymentOffer(state.offers, peer, info.offerId);
-  if (
-    known &&
-    isStaleFor(known, receipt, isOffererBankPaymentOfferStatus(info.status))
-  ) {
-    return {
-      offer: known,
-      state: withMilestones(state, known, info, receipt.sentAt),
-    };
-  }
-  const offer: BankPaymentOffer = {
-    ...info,
-    ...offerMilestones(known, info, receipt.sentAt),
-    clientId: receipt.clientId,
-    content: receipt.content,
-    createdAtSec: known
-      ? Math.min(known.createdAtSec, receipt.sentAt)
-      : receipt.sentAt,
-    offererPublicKey: info.offererPublicKey,
-    peer,
-    snapshotId: receipt.rumorId,
-  };
-  return {
-    offer,
-    state: { ...state, offers: upsertOffer(state.offers, offer) },
-  };
+  return { state: next, accepted };
 };

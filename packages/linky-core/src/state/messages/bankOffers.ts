@@ -121,13 +121,10 @@ export const bankOfferDefaultsAtom = kvSeededAtom(
 );
 
 export interface BankPaymentOfferRequest {
-  amountSat?: unknown;
-  amountText: string;
+  amountSat: number | null;
   contacts: readonly ContactRowLike[];
-  /** The bank transfer's currency code; anything unsupported is dropped. */
-  currency?: unknown;
   singleTabRiskAccepted?: boolean;
-  spdPayload?: unknown;
+  spdPayload: string;
   staggerDelaySec?: unknown;
 }
 

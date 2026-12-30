@@ -1,4 +1,4 @@
-import type { BankOfferId } from "@linky-fit/linkstr";
+import { decodeNpub, type BankOfferId } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
 import React from "react";
@@ -98,7 +98,10 @@ export const useContactPayments = ({
   const rememberLinkySupport = useRememberLinkySupport();
 
   const sendTokenMessage = React.useCallback(
-    async (args: ContactPayment): Promise<TokenMessageSent> => {
+    async (
+      args: ContactPayment,
+      onSending?: () => void,
+    ): Promise<TokenMessageSent> => {
       if (commands === null) {
         setStatus(t("walletNotReady"));
         return null;
@@ -116,7 +119,7 @@ export const useContactPayments = ({
         contact: overlayContact,
       });
       const outcome = await commands
-        .payContact(args)
+        .payContact(args, onSending ? { onSending } : undefined)
         .finally(() => dismissPaymentSending(sendingId));
       switch (outcome._tag) {
         case "Sent":
@@ -264,7 +267,7 @@ export const useContactPayments = ({
   );
 
   const settleBankPaymentOffer = React.useCallback(
-    async (message: LocalNostrMessage) => {
+    async (message: LocalNostrMessage, onSending?: () => void) => {
       if (refuseWhileBusy()) return;
       const offer = getBankPaymentOfferForSettlement(message);
       if (!offer) {
@@ -284,18 +287,24 @@ export const useContactPayments = ({
         contacts.find(
           (candidate) => (candidate.id ?? "").trim() === contactId,
         ) ?? null;
-      if (!contact) {
+      if (!contact || decodeNpub((contact.npub ?? "").trim()) !== offer.peer) {
         setStatus(t("contactNotFound"));
         return;
       }
 
-      const sent = await sendTokenMessage({
-        contact,
-        amountSat: offer.amountSat,
-        logCompletedOnly: true,
-        paymentNoticeContext: "bank_payment_offer",
-        paymentNoticeOfferId: offer.offerId,
-      });
+      const sent = await sendTokenMessage(
+        {
+          contact,
+          amountSat: offer.amountSat,
+          logCompletedOnly: true,
+          paymentNoticeContext: "bank_payment_offer",
+          paymentNoticeOfferId: offer.offerId,
+          isPaymentAuthorized: () =>
+            getBankPaymentOfferForSettlement(message)?.snapshotId ===
+            offer.snapshotId,
+        },
+        onSending,
+      );
       if (sent === null) return;
       if (sent === "stored" && settleOnlyEnqueuedTokens) {
         setStatus(t("bankPaymentOfferSettleNotSent"));

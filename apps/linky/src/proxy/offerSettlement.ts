@@ -1,3 +1,4 @@
+import { bankPaymentDebitKey } from "@linky-fit/linky-core/lib/bankPaymentOfferStorage";
 import type { KeyValuePort } from "@linky-fit/linky-core/platform/ports";
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { decodeBankPaymentOffer } from "@linky-fit/proxy-payment";
@@ -6,8 +7,6 @@ type PublishSettled = (
   message: LocalNostrMessage,
   status: "settled",
 ) => Promise<boolean>;
-
-const debitedKey = (offerId: string) => `linky.proxyPaymentDebited.${offerId}`;
 
 const offerIdOf = (message: LocalNostrMessage) =>
   decodeBankPaymentOffer(message.content)?.offerId ?? null;
@@ -26,21 +25,33 @@ export const makeOfferSettlement = (kv: KeyValuePort) => {
       (publish: PublishSettled): PublishSettled =>
       (message, status) => {
         const offerId = offerIdOf(message);
-        if (offerId !== null) kv.trySetItem(debitedKey(offerId), "1");
+        if (offerId !== null) kv.trySetItem(bankPaymentDebitKey(offerId), "1");
         return publish(message, status);
       },
     settle: async (
       message: LocalNostrMessage,
-      payAndPublish: (message: LocalNostrMessage) => Promise<void>,
+      payAndPublish: (
+        message: LocalNostrMessage,
+        onSending: () => void,
+      ) => Promise<void>,
       publish: PublishSettled,
     ): Promise<void> => {
       const offerId = offerIdOf(message);
       if (offerId === null || running.has(offerId)) return;
       running.add(offerId);
       try {
-        if (kv.getItem(debitedKey(offerId)) === null)
-          await payAndPublish(message);
-        else await publish(message, "settled");
+        const key = bankPaymentDebitKey(offerId);
+        const previous = kv.getItem(key);
+        if (previous === "1") {
+          await publish(message, "settled");
+          return;
+        }
+        // Once the mint call starts, a crash leaves the outcome uncertain.
+        if (previous !== null) throw new Error("Unresolved reimbursement");
+        await payAndPublish(message, () => {
+          if (!kv.trySetItem(key, "pending"))
+            throw new Error("Reimbursement storage unavailable");
+        });
       } finally {
         running.delete(offerId);
       }

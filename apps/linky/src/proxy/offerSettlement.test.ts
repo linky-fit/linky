@@ -1,6 +1,6 @@
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { memoryKv } from "@linky-fit/linky-core/testing/appRegistry";
-import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
+
 import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
 import { describe, expect, it, vi } from "vitest";
 import { makeOfferSettlement } from "./offerSettlement";
@@ -11,7 +11,8 @@ const peer = makeIdentity();
 /** The offerer's chat row of `offerId` once the payer paid the bank transfer. */
 const paidRow = (offerId: string): LocalNostrMessage => ({
   contactId: "contact-peer",
-  content: createLinkyBankPaymentOfferEvent({
+  content: JSON.stringify({
+    type: "linky.bank_payment_offer",
     amountText: "250 CZK",
     amountSat: 4200,
     clientId: `${offerId}-bank_paid`,
@@ -21,7 +22,7 @@ const paidRow = (offerId: string): LocalNostrMessage => ({
     recipientPublicKey: me.pubkey,
     senderPublicKey: peer.pubkey,
     status: "bank_paid",
-  }).content,
+  }),
   createdAtSec: 1_800_000_000,
   direction: "in",
   id: `bank-payment-offer:contact-peer:${offerId}`,
@@ -68,6 +69,21 @@ describe("settling a proxy payment offer", () => {
     release();
     await fromCard;
     expect(debit).toHaveBeenCalledOnce();
+  });
+
+  it("requires reconciliation after an interrupted mint call, even on restart", async () => {
+    const { kv } = memoryKv();
+    const publish = vi.fn(async () => true);
+    const pay = vi.fn(async (_: LocalNostrMessage, start: () => void) => {
+      start();
+      throw new Error("interrupted");
+    });
+    const attempt = () =>
+      makeOfferSettlement(kv).settle(paidRow("offer-1"), pay, publish);
+    await expect(attempt()).rejects.toThrow("interrupted");
+    await expect(attempt()).rejects.toThrow("Unresolved reimbursement");
+    expect(pay).toHaveBeenCalledOnce();
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it("only publishes settled again for an offer whose payer was paid but whose settled never went out", async () => {

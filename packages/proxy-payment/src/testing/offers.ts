@@ -1,19 +1,13 @@
 import {
   BankOfferId,
-  BankOfferReceipt,
   BankOfferSnapshotReceived,
-  ClientId,
   OwnBankOfferSnapshotConfirmed,
   RumorId,
   UnixSeconds,
-  WrapDelivery,
-  WrapId,
-  type BankOfferDraft,
   type BankOfferInboxEvent,
   type BankOfferStatus,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { bankOfferContentFromSnapshot } from "../offers/content";
 
 export const me = makeIdentity().pubkey;
 export const payer = makeIdentity().pubkey;
@@ -40,17 +34,17 @@ export const snapshot = (
     offerId: BankOfferId.make("offer-1"),
     offerer: me,
     status,
-    amountText: "500 CZK",
-    text: "offer",
+    fiatAmount: "500.00",
     amountSat: 1000,
-    initiatedAtSec: START,
-    bankPaidAtSec: null,
-    expiresAtSec: null,
-    extensionSec: null,
-    spdPayload: null,
-    currency: null,
-    statusUpdatedAtSec: START,
-    clientId: null,
+    expiresAtSec:
+      status === "offered" || status === "bank_details_sent"
+        ? UnixSeconds.make(START + 300)
+        : null,
+    spdPayload:
+      status === "bank_details_sent"
+        ? "SPD*1.0*ACC:CZ6508000000192000145399*AM:500*CC:CZK"
+        : null,
+    currency: "CZK",
     sentAt: START,
     ...overrides,
   };
@@ -64,42 +58,3 @@ export const snapshot = (
         from: overrides.from ?? payer,
       });
 };
-
-const delivery = (wrapId: string) =>
-  new WrapDelivery({
-    acceptedBy: [],
-    rejectedBy: [],
-    wrapId: WrapId.make(wrapId),
-  });
-
-/** The receipt linkstr would return for a sent draft. */
-export const receiptFor = (
-  draft: BankOfferDraft,
-  sentAt: UnixSeconds = draft.sentAt ?? START,
-): BankOfferReceipt =>
-  new BankOfferReceipt({
-    clientId: draft.clientId ?? ClientId.make("client"),
-    content: bankOfferContentFromSnapshot({
-      amountSat: draft.amountSat ?? null,
-      amountText: draft.amountText,
-      bankPaidAtSec:
-        draft.bankPaidAtSec ?? (draft.status === "bank_paid" ? sentAt : null),
-      currency: draft.currency ?? null,
-      expiresAtSec: draft.expiresAtSec ?? null,
-      extensionSec: draft.extensionSec ?? null,
-      initiatedAtSec:
-        draft.initiatedAtSec ?? (draft.status === "offered" ? sentAt : null),
-      offerId: draft.offerId,
-      offerer: draft.offerer,
-      spdPayload: draft.spdPayload ?? null,
-      status: draft.status,
-      statusUpdatedAtSec: sentAt,
-      text: draft.text,
-    }),
-    offerId: draft.offerId,
-    recipientCopy: delivery("11".repeat(32)),
-    rumorId: nextRumorId(),
-    selfCopy: delivery("33".repeat(32)),
-    sentAt,
-    status: draft.status,
-  });

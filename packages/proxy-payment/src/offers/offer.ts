@@ -1,14 +1,13 @@
 import type {
   BankOfferId,
   BankOfferStatus,
-  ClientId,
   Pubkey,
   RumorId,
 } from "@linky-fit/linkstr";
 import type { BankPaymentOfferInfo } from "./content";
 import {
   BANK_PAYMENT_OFFER_PHASE_TTL_SEC,
-  isTerminalBankPaymentOfferStatus,
+  hasBankPaymentOfferTimedPhase,
 } from "./status";
 
 /** The authenticated state of one offer thread: one offer id with one peer. */
@@ -19,8 +18,9 @@ export interface BankPaymentOffer extends BankPaymentOfferInfo {
   /** Send time of the first evidence seen that the peer received the bank
    * details, kept the same way; the peer was the chosen payer from then on. */
   bankDetailsSentAtSec: number | null;
-  clientId: ClientId | null;
-  /** The encoded snapshot JSON, byte for byte what the wire carried. */
+  fiatAmount: string;
+  amountSat: number;
+  /** Local chat representation, never published. */
   content: string;
   /** Send time of the first snapshot seen for this thread. */
   createdAtSec: number;
@@ -39,7 +39,7 @@ export const bankPaymentOfferExpiresAtSec = (
   offer: OfferPhase,
   createdAtSec: number,
 ): number | null => {
-  if (isTerminalBankPaymentOfferStatus(offer.status)) return null;
+  if (!hasBankPaymentOfferTimedPhase(offer.status)) return null;
   if (offer.expiresAtSec && offer.expiresAtSec > 0) return offer.expiresAtSec;
 
   const phaseStartedAtSec =
@@ -69,23 +69,6 @@ export const bankPaymentOfferBankPaidAtSec = (
 ): number | null =>
   offer.bankPaidAtSec ??
   (offer.status === "bank_paid" ? offer.statusUpdatedAtSec : null);
-
-/** A snapshot whose status or payment stamp proves the peer accepted the offer. */
-export const showsBankPaymentOfferAcceptance = (
-  info: Pick<BankPaymentOfferInfo, "bankPaidAtSec" | "status">,
-): boolean =>
-  info.status === "accepted" ||
-  info.status === "bank_details_sent" ||
-  info.status === "bank_paid" ||
-  info.bankPaidAtSec !== null;
-
-/** A snapshot whose status or payment stamp proves the peer holds the bank details. */
-export const showsBankPaymentOfferBankDetails = (
-  info: Pick<BankPaymentOfferInfo, "bankPaidAtSec" | "status">,
-): boolean =>
-  info.status === "bank_details_sent" ||
-  info.status === "bank_paid" ||
-  info.bankPaidAtSec !== null;
 
 export const offerUpdatedAtSec = (offer: BankPaymentOffer): number =>
   offer.statusUpdatedAtSec ?? offer.createdAtSec;

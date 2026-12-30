@@ -15,12 +15,9 @@ const StaggerRecipient = Schema.Struct({
 
 /** Recipients of one offer still waiting for their delayed send. */
 export const BankPaymentOfferStaggerRecord = Schema.Struct({
-  amountSat: Schema.NullOr(PositiveFiniteNumber),
-  amountText: NonBlankString,
-  // Optional so records persisted by builds without it still decode.
-  currency: Schema.optional(
-    Schema.NullOr(Schema.Literals(BANK_PAYMENT_OFFER_CURRENCIES)),
-  ),
+  amountSat: Schema.Int.check(Schema.isGreaterThan(0)),
+  fiatAmount: NonBlankString,
+  currency: Schema.Literals(BANK_PAYMENT_OFFER_CURRENCIES),
   createdAtSec: PositiveFiniteNumber,
   expiresAtSec: PositiveFiniteNumber,
   offerId: BankOfferId,
@@ -33,9 +30,9 @@ export type BankPaymentOfferStaggerRecord =
 /** Delayed recipients share the first send's expiry, so extending the offer
  * to more people never extends its total lifetime. */
 export const bankPaymentOfferStaggerQueue = (args: {
-  amountSat: number | null;
-  amountText: string;
-  currency: BankPaymentOfferCurrency | null;
+  amountSat: number;
+  fiatAmount: string;
+  currency: BankPaymentOfferCurrency;
   delaySec: number;
   firstSentAtSec: number;
   offerId: BankOfferId;
@@ -46,7 +43,7 @@ export const bankPaymentOfferStaggerQueue = (args: {
     ? null
     : {
         amountSat: args.amountSat,
-        amountText: args.amountText,
+        fiatAmount: args.fiatAmount,
         currency: args.currency,
         createdAtSec: args.firstSentAtSec,
         expiresAtSec: args.firstSentAtSec + BANK_PAYMENT_OFFER_PHASE_TTL_SEC,

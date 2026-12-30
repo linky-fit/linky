@@ -1,3 +1,4 @@
+import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { proxyContactsAtom } from "@linky-fit/linky-core/state/contacts/proxyContacts";
 import { ReportWarning, SafetyButton } from "../contacts/Moderation";
 import { RepayButton } from "./RepayButton";
@@ -34,12 +35,10 @@ import {
   BANK_PAYMENT_OFFER_EXTENSION_SEC,
   bankPaymentOfferExpiresAtSec,
   decodeBankPaymentOffer,
-  hasBankPaymentOfferTimedPhase,
   isBankPaymentOfferExpired,
   isTerminalBankPaymentOfferStatus,
   tryParseBankPayment,
   type BankOfferStatus,
-  type BankPaymentOfferCurrency,
 } from "@linky-fit/proxy-payment";
 import {
   Avatar,
@@ -177,6 +176,9 @@ function OfferDetail({
       entry.message.direction === "out");
 
   const activeEntry =
+    offerEntries.find(
+      ({ info }) => info.status === "settled" || info.status === "canceled",
+    ) ??
     offerEntries
       .filter(({ info }) => !isTerminalBankPaymentOfferStatus(info.status))
       .sort(compareEntries)
@@ -227,18 +229,20 @@ function OfferDetail({
     if (!sent) setErrorText(t("spdPaymentOfferFailed"));
     return sent;
   };
+  const canExtend =
+    isCreatedByMe &&
+    (timerEntry?.info.status === "offered" ||
+      timerEntry?.info.status === "bank_details_sent");
   const extend = useSingleFlight(async () => {
     const target = timerEntry;
-    if (!target || !hasBankPaymentOfferTimedPhase(target.info.status)) return;
+    if (!target || !canExtend) return;
     const expiresAtSec = bankPaymentOfferExpiresAtSec(
       target.info,
       target.message.createdAtSec,
     );
-    if (expiresAtSec === null) return;
+    if (expiresAtSec === null || expiresAtSec <= nowSeconds()) return;
     await respond(target.message, target.info.status, {
-      expiresAtSec:
-        Math.max(expiresAtSec, nowSeconds()) + BANK_PAYMENT_OFFER_EXTENSION_SEC,
-      extensionSec: BANK_PAYMENT_OFFER_EXTENSION_SEC,
+      expiresAtSec: expiresAtSec + BANK_PAYMENT_OFFER_EXTENSION_SEC,
       withPush: true,
     });
   });
@@ -257,7 +261,7 @@ function OfferDetail({
   const accept = useSingleFlight(() => answerWith("accepted"));
   const decline = useSingleFlight(() => answerWith("declined"));
   const confirmPaid = useSingleFlight(async () => {
-    if (entry?.info.status !== "bank_details_sent") return;
+    if (!entry) return;
     await respond(entry.message, "bank_paid");
   });
   const cancel = useSingleFlight(async () => {
@@ -266,7 +270,17 @@ function OfferDetail({
   });
   const bankApp = (open: (spdPayload: string) => Promise<void>) => async () => {
     const payload = (entry?.info.spdPayload ?? "").trim();
-    if (!payload) return;
+    if (
+      !payload ||
+      !entry ||
+      entry.info.status !== "bank_details_sent" ||
+      isBankPaymentOfferExpired(
+        entry.info,
+        entry.message.createdAtSec,
+        nowSeconds(),
+      )
+    )
+      return;
     setErrorText(null);
     await open(payload).catch((error: unknown) =>
       setErrorText(openErrorText(error, t)),
@@ -280,17 +294,19 @@ function OfferDetail({
       <Text bold color="$colorSubtle">
         {formatRemainingTime(remainingSec, t)}
       </Text>
-      <Button
-        size="sm"
-        variant="secondary"
-        loading={extend.busy}
-        disabled={remainingSec <= 0 || extend.busy}
-        aria-label={t("bankPaymentOfferNeedMoreTime")}
-        testID="bank-payment-offer-extend"
-        onPress={() => void extend.run()}
-      >
-        {t("bankPaymentOfferExtendOneMinute")}
-      </Button>
+      {canExtend ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={extend.busy}
+          disabled={remainingSec <= 0 || extend.busy}
+          aria-label={t("bankPaymentOfferNeedMoreTime")}
+          testID="bank-payment-offer-extend"
+          onPress={() => void extend.run()}
+        >
+          {t("bankPaymentOfferExtendOneMinute")}
+        </Button>
+      ) : null}
     </Row>
   );
 
@@ -313,17 +329,44 @@ function OfferDetail({
     </AppScreen>
   );
 
+  const expired =
+    timerEntry &&
+    isBankPaymentOfferExpired(
+      timerEntry.info,
+      timerEntry.message.createdAtSec,
+      nowSec,
+    );
+  const lateReport =
+    entry &&
+    !isCreatedByMe &&
+    entry.info.spdPayload &&
+    !entry.info.bankPaidAtSec &&
+    (entry.info.status === "canceled" ||
+      (expired && entry.info.status === "bank_details_sent")) ? (
+      <Button
+        loading={confirmPaid.busy}
+        disabled={confirmPaid.busy}
+        onPress={() => void confirmPaid.run()}
+      >
+        {t("bankPaymentOfferMarkPaid")}
+      </Button>
+    ) : null;
   if (
     !entry ||
-    isBankPaymentOfferExpired(entry.info, entry.message.createdAtSec, nowSec)
+    (expired &&
+      !(isCreatedByMe && timerEntry?.info.status === "bank_details_sent"))
   )
     return frame(
-      <ClosedOffer
-        title={t("bankPaymentOfferExpiredTitle")}
-        description={t("bankPaymentOfferExpiredDescription")}
-        action={t("close")}
-        onClose={close}
-      />,
+      <>
+        <ClosedOffer
+          title={t("bankPaymentOfferExpiredTitle")}
+          description={t("bankPaymentOfferExpiredDescription")}
+          action={t("close")}
+          onClose={close}
+        />
+        {lateReport}
+        {errorText ? <Notice tone="danger" title={errorText} /> : null}
+      </>,
     );
 
   const amountText = entry.info.amountSat
@@ -331,9 +374,10 @@ function OfferDetail({
     : entry.info.amountText;
   const contactOf = (contactId: string) =>
     contacts.find((contact) => (contact.id ?? "").trim() === contactId.trim());
-  const requesterName =
-    (contactOf(entry.message.contactId)?.name ?? "").trim() ||
-    t("unknownContactTitle");
+  const nameOf = (contact?: ContactRowLike | null) =>
+    contact?.name?.trim() ||
+    (contact?.npub ? formatShortNpub(contact.npub) : t("unknownContactTitle"));
+  const requesterName = nameOf(contactOf(entry.message.contactId));
   const remainingOf = (target: BankPaymentOfferEntry) => {
     const expiresAtSec = bankPaymentOfferExpiresAtSec(
       target.info,
@@ -348,17 +392,14 @@ function OfferDetail({
     const canCancel =
       activeEntry.info.status !== "settled" &&
       activeEntry.info.status !== "canceled";
-    const accepting = offerEntries.find(
-      ({ info }) =>
-        info.status === "accepted" ||
-        info.status === "bank_details_sent" ||
-        info.status === "bank_paid",
-    );
+    const accepting = isTakenStatus(activeEntry.info.status)
+      ? activeEntry
+      : null;
     const acceptingName = accepting
-      ? (contactOf(accepting.message.contactId)?.name ?? "").trim()
+      ? nameOf(contactOf(accepting.message.contactId))
       : "";
     const recipient = (contact: ContactRowLike | null | undefined) => ({
-      name: (contact?.name ?? "").trim() || t("unknownContactTitle"),
+      name: nameOf(contact),
       pictureUrl: contactPictureUrl(
         normalizeNpubIdentifier(contact?.npub ?? ""),
         pictures,
@@ -381,7 +422,7 @@ function OfferDetail({
         <Stack alignItems="center" gap="$sm">
           <OfferAmount
             amount={activeEntry.info.amountSat ?? amountText}
-            currency={activeEntry.info.currency}
+            fiat={activeEntry.info.amountText}
           />
           <RecipientProgress status={activeEntry.info.status} t={t} />
           {remainingSec !== null ? timer(remainingSec) : null}
@@ -402,11 +443,18 @@ function OfferDetail({
               key={offerEntry.message.contactId}
               {...recipient(contactOf(offerEntry.message.contactId))}
               status={offerEntry.info.status}
-              label={getBankPaymentOfferStatusLabel(
-                offerEntry.info.status,
-                false,
-                t,
-              )}
+              label={
+                offerEntry.info.status === "canceled" &&
+                offerEntry.info.bankPaidAtSec
+                  ? t("bankPaymentOfferStatusBankPaid") +
+                    " · " +
+                    t("bankPaymentOfferStatusCanceled")
+                  : getBankPaymentOfferStatusLabel(
+                      offerEntry.info.status,
+                      false,
+                      t,
+                    )
+              }
             />
           ))}
           {queued.map(({ contact, peer }) => (
@@ -418,7 +466,10 @@ function OfferDetail({
             />
           ))}
         </Stack>
-        <PaymentConfirmationView chatId={chatId} offerId={offerId} />
+        <PaymentConfirmationView
+          chatId={activeEntry.message.contactId}
+          offerId={offerId}
+        />
         {canSettle ? (
           <RepayButton
             key={offerId}
@@ -489,7 +540,7 @@ function OfferDetail({
         amount={
           <OfferAmount
             amount={entry.info.amountSat ?? amountText}
-            currency={entry.info.currency}
+            fiat={entry.info.amountText}
           />
         }
         description={t("bankPaymentOfferRejectedDescription").replace(
@@ -512,21 +563,25 @@ function OfferDetail({
   // A cancellation after the bank details went out keeps the pinned payload, so it never falls through to them.
   if (entry.info.status === "canceled")
     return frame(
-      <ClosedOffer
-        title={t("bankPaymentOfferCanceledTitle")}
-        description={t("bankPaymentOfferCanceledDescription").replace(
-          "{name}",
-          requesterName,
-        )}
-        action={t("close")}
-        onClose={close}
-      />,
+      <>
+        <ClosedOffer
+          title={t("bankPaymentOfferCanceledTitle")}
+          description={t("bankPaymentOfferCanceledDescription").replace(
+            "{name}",
+            requesterName,
+          )}
+          action={t("close")}
+          onClose={close}
+        />
+        {lateReport}
+        {errorText ? <Notice tone="danger" title={errorText} /> : null}
+      </>,
     );
 
   const intro = (
     <RequesterIntro
       amount={entry.info.amountSat ?? amountText}
-      currency={entry.info.currency}
+      fiat={entry.info.amountText}
       requesterName={requesterName}
       status={entry.info.status}
       t={t}
@@ -570,9 +625,10 @@ function OfferDetail({
     );
   }
 
-  const payment = entry.info.spdPayload
-    ? tryParseBankPayment(entry.info.spdPayload)
-    : null;
+  const payment =
+    entry.info.status === "bank_details_sent" && entry.info.spdPayload
+      ? tryParseBankPayment(entry.info.spdPayload)
+      : null;
   if (
     !payment &&
     entry.info.status !== "accepted" &&
@@ -587,7 +643,7 @@ function OfferDetail({
           <StateTitle>{t("bankPaymentOfferWaitingForSatsTitle")}</StateTitle>
           <OfferAmount
             amount={entry.info.amountSat ?? amountText}
-            currency={entry.info.currency}
+            fiat={entry.info.amountText}
           />
           <RecipientProgress status={entry.info.status} t={t} />
         </Stack>
@@ -751,17 +807,23 @@ function ClosedOffer({
 
 function OfferAmount({
   amount,
-  currency,
+  fiat,
 }: {
   readonly amount: number | string;
-  /** The bank transfer's currency; the amount stays in the display unit. */
-  readonly currency: BankPaymentOfferCurrency | null;
+  readonly fiat: string;
 }) {
+  const { displayCurrency } = useDisplayAmounts();
+  const { lang } = useTranslation();
+  const showSats =
+    typeof amount === "number" &&
+    displayCurrency !== "sat" &&
+    displayCurrency !== "hidden";
   return (
     <Stack alignItems="center" gap="$xs">
       <DisplayAmount amount={amount} testID="bank-payment-amount" />
-      {currency !== null ? (
-        <Pill size="sm" label={currency} testID="bank-payment-currency" />
+      {showSats ? <Text>{amount.toLocaleString(lang)} sat</Text> : null}
+      {displayCurrency !== "hidden" ? (
+        <Pill size="sm" label={fiat} testID="bank-payment-currency" />
       ) : null}
     </Stack>
   );
@@ -769,13 +831,13 @@ function OfferAmount({
 
 function RequesterIntro({
   amount,
-  currency,
+  fiat,
   requesterName,
   status,
   t,
 }: {
   readonly amount: number | string;
-  readonly currency: BankPaymentOfferCurrency | null;
+  readonly fiat: string;
   readonly requesterName: string;
   readonly status: BankOfferStatus;
   readonly t: Translate;
@@ -785,7 +847,7 @@ function RequesterIntro({
       <Text variant="title" textAlign="center">
         {t("bankPaymentOfferRequestedBy").replace("{name}", requesterName)}
       </Text>
-      <OfferAmount amount={amount} currency={currency} />
+      <OfferAmount amount={amount} fiat={fiat} />
       <RecipientProgress status={status} t={t} />
     </Stack>
   );

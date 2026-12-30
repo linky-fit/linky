@@ -125,6 +125,11 @@ import {
 } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { useScanner } from "../scan/useScanner";
+import {
+  bankPaymentPayerKey,
+  BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX,
+} from "@linky-fit/linky-core/lib/bankPaymentOfferStorage";
+import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
 import { makeOfferSettlement } from "../proxy/offerSettlement";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
@@ -549,9 +554,41 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   });
 
   const settleBankPaymentOffer = useCallback(
-    (message: LocalNostrMessage) =>
-      offerSettlement.settle(message, payAndPublishSettled, publishSettled),
-    [offerSettlement, payAndPublishSettled, publishSettled],
+    async (message: LocalNostrMessage) => {
+      const offer = settlement.getBankPaymentOfferForSettlement(message);
+      if (
+        !offer ||
+        kv.getItem(
+          bankPaymentPayerKey(offer.offererPublicKey, offer.offerId),
+        ) !== offer.peer
+      ) {
+        setStatus(t("bankPaymentOfferOriginalDevice"));
+        return;
+      }
+      try {
+        await bankPaymentOfferStorage.withLeaseLock({
+          key: `${BANK_PAYMENT_OFFER_DETAILS_LOCK_KEY_PREFIX}.${offer.offerId}`,
+          timeoutMs: 0,
+          fn: () =>
+            offerSettlement.settle(
+              message,
+              payAndPublishSettled,
+              publishSettled,
+            ),
+        });
+      } catch {
+        setStatus(t("bankPaymentOfferSettleNotSent"));
+      }
+    },
+    [
+      kv,
+      settlement,
+      setStatus,
+      t,
+      offerSettlement,
+      payAndPublishSettled,
+      publishSettled,
+    ],
   );
 
   const lnurlWithdraw = useLnurlWithdraw({

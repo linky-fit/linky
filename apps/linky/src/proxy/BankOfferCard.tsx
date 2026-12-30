@@ -1,3 +1,4 @@
+import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { RepayButton } from "./RepayButton";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
@@ -8,7 +9,7 @@ import {
 } from "@linky-fit/linky-core/lib/bankPaymentOfferLabels";
 import type { BankPaymentOfferPeerNotice } from "@linky-fit/linky-core/lib/chatMessageViewModels";
 import {
-  BANK_PAYMENT_OFFER_PHASE_TTL_SEC,
+  bankPaymentOfferExpiresAtSec,
   hasBankPaymentOfferTimedPhase,
   isTerminalBankPaymentOfferStatus,
   type BankOfferStatus,
@@ -86,6 +87,7 @@ export function BankOfferCard({
   onOpenDetails,
   onSettle,
 }: BankOfferCardProps) {
+  const { displayCurrency } = useDisplayAmounts();
   const timed = hasBankPaymentOfferTimedPhase(info.status);
   const nowSec = useNowSec(timed);
   const unmatched = getUnmatchedBankPaymentOfferStatus(info);
@@ -94,11 +96,8 @@ export function BankOfferCard({
     ? formatDisplayedAmountText(info.amountSat)
     : info.amountText;
   const description = descriptionKey(status, isOut);
-  const phaseStartedAtSec = info.statusUpdatedAtSec ?? createdAtSec;
-  const remainingSec =
-    timed && phaseStartedAtSec > 0
-      ? phaseStartedAtSec + BANK_PAYMENT_OFFER_PHASE_TTL_SEC - nowSec
-      : null;
+  const expires = bankPaymentOfferExpiresAtSec(info, createdAtSec);
+  const remainingSec = expires === null ? null : expires - nowSec;
   const notice =
     peerNotice === "accepted_by_other"
       ? t("bankPaymentOfferAcceptedByOther")
@@ -121,11 +120,11 @@ export function BankOfferCard({
         />
       </Row>
       {unmatched ? null : <Amount size="md" value={amountText} />}
-      {!unmatched && info.currency !== null ? (
+      {displayCurrency !== "hidden" && !unmatched && info.currency !== null ? (
         <Row>
           <Pill
             size="sm"
-            label={info.currency}
+            label={info.amountText}
             testID="chat-bank-payment-offer-currency"
           />
         </Row>
@@ -145,7 +144,9 @@ export function BankOfferCard({
           {formatRemainingTime(remainingSec, t)}
         </Text>
       )}
-      {canOpenDetails && !isTerminalBankPaymentOfferStatus(info.status) ? (
+      {canOpenDetails &&
+      (!isTerminalBankPaymentOfferStatus(info.status) ||
+        (info.status === "canceled" && info.spdPayload)) ? (
         // Stacked, as a bubble is too narrow on phones for two labelled buttons side by side.
         <Stack gap="$sm">
           <Button

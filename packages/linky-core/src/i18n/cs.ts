@@ -1267,13 +1267,15 @@ export const cs = {
     "Kontakty už nabídku nebudou moct přijmout. Kdo ji už přijal, dostane zprávu, ať bankovní platbu neposílá.",
   bankPaymentOfferNotPaidConfirmTitle: "Platba nedorazila?",
   bankPaymentOfferNotPaidConfirmBody:
-    "Plátce dostane zprávu, že bankovní platba nedorazila, a satoshi mu nepošlete. Pokračujte jen tehdy, když na účtu platbu opravdu nevidíte.",
+    "Ověřte s plátcem, že převod neprobíhá. Zrušení zastaví vyplacení satů, ale nevrátí bankovní převod.",
   bankPaymentOfferDetails: "Platební údaje",
   bankPaymentOfferQr: "QR kód bankovní platby",
   bankPaymentOfferMarkPaid: "Zaplaceno",
   bankPaymentOfferSettle: "Poslat {amount} sat",
+  bankPaymentOfferOriginalDevice:
+    "Saty pošlete ze zařízení, které sdílelo platební údaje.",
   bankPaymentOfferSettleNotSent:
-    "Saty se neodeslaly, takže nabídka zůstává otevřená. Nové dokončení pošle nový token; ten vytvořený teď zůstane v historii, kde ho můžete získat zpět.",
+    "Zkontrolujte historii plateb a před dalším pokusem kontaktujte plátce. Token už mohl vzniknout.",
   bankPaymentOfferNotPaid: "Nebylo zaplaceno",
   bankPaymentOfferRejectedTitle: "Platba nedorazila",
   bankPaymentOfferRejectedDescription:

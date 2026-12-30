@@ -13,7 +13,6 @@ export const bankPaymentOfferMessageRow = (
   contactId: string,
   myPubkey: string,
 ): LocalNostrMessage => ({
-  ...(offer.clientId === null ? {} : { clientId: offer.clientId }),
   contactId,
   content: offer.content,
   createdAtSec: offer.createdAtSec,
@@ -56,14 +55,15 @@ export const mergeBankPaymentOffersIntoChatMessages = (
   if (offerMessages.length === 0) return [...chatMessages];
 
   const seenKeys = new Set(
-    chatMessages.flatMap(getBankPaymentOfferMessageKeys),
+    offerMessages.flatMap(getBankPaymentOfferMessageKeys),
   );
-  const merged = [...chatMessages];
-  for (const message of offerMessages) {
-    const keys = getBankPaymentOfferMessageKeys(message);
-    if (keys.some((key) => seenKeys.has(key))) continue;
+  const merged = [...offerMessages];
+  for (const message of chatMessages) {
+    if (
+      getBankPaymentOfferMessageKeys(message).some((key) => seenKeys.has(key))
+    )
+      continue;
     merged.push(message);
-    for (const key of keys) seenKeys.add(key);
   }
   return merged.sort(compareBankPaymentOfferRows);
 };
@@ -87,8 +87,7 @@ interface ReceivedOffer {
   info: BankPaymentOfferInfo;
 }
 
-// The payer never sees the bank QR, so the amount is how two offers show up
-// as the same payment.
+// Invitations reveal only amounts. This heuristic suppresses duplicate auto-opens.
 const isSamePayment = (a: BankPaymentOfferInfo, b: BankPaymentOfferInfo) =>
   a.amountText === b.amountText && a.amountSat === b.amountSat;
 
