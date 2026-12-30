@@ -22,7 +22,7 @@ tryParseBankPayment("hello"); // null
 | ---------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `spd`      | `SPD*` prefix                                              | `ACC:IBAN+BIC` is split into `ACC` and `BIC`; values are percent-decoded                         |
 | `epc`      | `BCD` first line                                           | SEPA credit transfer, EUR only; the account must be IBAN-shaped                                  |
-| `bysquare` | base32hex payload, 16 to 4096 characters                   | decoded with the patched `bysquare/pay`; only `PaymentOrder` qualifies                           |
+| `bysquare` | base32hex payload, 16 to 4096 characters                   | decoded with the patched `bysquare/pay`; requires one `PaymentOrder` with a single account       |
 | `payme`    | `https://payme.sk` link, `?V=1` or `/2/{m,e,q,p}/PME` path | Slovak payment link; `IBAN`/`CN`/`PI` become `ACC`/`RN`/reference, a missing `CC` means `EUR`    |
 | `pix`      | `000201` prefix and the `br.gov.bcb.pix` GUI               | Brazilian EMV "BR Code"; the CRC-16 must match, the currency (986) and country (BR) when present |
 
@@ -39,6 +39,8 @@ Every parser throws an `Error` whose message is a stable code (`spd-missing-acco
 A Pix code is rebuilt tag by tag with fresh lengths and CRC: the key or URL goes back into the subtag it came from, the amount is written with two decimals, a cleared `RF` becomes `***`. Pix text is ASCII, so accents are stripped (`João` becomes `Joao`) and anything else non-ASCII throws; `ACC` is a key of up to 77 characters without whitespace (`bank-payment-invalid-account`), `RN` is required and at most 25 characters (`bank-payment-invalid-recipient`), `CITY` is required and at most 15 characters (`bank-payment-invalid-city`), `RF` is alphanumeric and at most 25 characters (`bank-payment-invalid-reference`), `MSG` throws `bank-payment-invalid-message` on bad characters and `bank-payment-invalid-pix` when the merchant account tag would exceed 99 characters.
 
 `formatDomesticBankAccount(iban)` renders CZ/SK IBANs the way their banks display them (`19-2000145399/0800`) and returns `null` for any other country.
+
+Repeated SPD fields, payme.sk parameters and Pix tag ids are rejected. Ask for a QR with a single transfer and unambiguous payment details.
 
 ## Decoding bounds
 

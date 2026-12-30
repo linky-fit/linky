@@ -47,6 +47,8 @@ export const parseSpdPayment = (input: string): SpdPayment => {
 
     const key = part.slice(0, index).toUpperCase();
     const value = safeDecodeURIComponent(part.slice(index + 1));
+    if (Object.hasOwn(fields, key))
+      throw new Error("bank-payment-duplicate-field");
     fields[key] = value;
   }
 
@@ -120,18 +122,26 @@ const parseEpcPayment = (input: string): BankPayment => {
 
 const BYSQUARE_PAYLOAD_PATTERN = /^[0-9A-V]{16,4096}$/;
 
+const decodeSinglePaymentOrder = (payload: string) => {
+  const model = decodePayBySquare(payload);
+  const payment = model.payments[0];
+  if (
+    model.payments.length !== 1 ||
+    payment?.type !== PaymentOptions.PaymentOrder ||
+    payment.bankAccounts.length !== 1
+  ) {
+    throw new Error("bank-payment-unsupported-bysquare-type");
+  }
+  return { model, payment };
+};
+
 const parsePayBySquarePayment = (input: string): BankPayment => {
   const payload = input.trim();
   if (!BYSQUARE_PAYLOAD_PATTERN.test(payload)) {
     throw new Error("bank-payment-invalid-bysquare");
   }
 
-  const model = decodePayBySquare(payload);
-  const payment = model.payments[0];
-  if (!payment || payment.type !== PaymentOptions.PaymentOrder) {
-    throw new Error("bank-payment-unsupported-bysquare-type");
-  }
-
+  const { payment } = decodeSinglePaymentOrder(payload);
   const account = payment.bankAccounts[0];
   return createBankPayment({
     fields: {
@@ -183,7 +193,10 @@ const isPaymePayload = (payload: string): boolean =>
 const getPaymeAttributes = (url: URL): Record<string, string> => {
   const attributes: Record<string, string> = {};
   for (const [key, value] of url.searchParams) {
-    attributes[key.toUpperCase()] = value;
+    const name = key.toUpperCase();
+    if (Object.hasOwn(attributes, name))
+      throw new Error("bank-payment-duplicate-field");
+    attributes[name] = value;
   }
   return attributes;
 };
@@ -253,7 +266,9 @@ const parseEmvTags = (payload: string): EmvTag[] | null => {
     const length = Number(header.slice(2));
     const value = payload.slice(index + 4, index + 4 + length);
     if (value.length !== length) return null;
-    tags.push({ id: header.slice(0, 2), value });
+    const id = header.slice(0, 2);
+    if (tags.some((tag) => tag.id === id)) return null;
+    tags.push({ id, value });
     index += 4 + length;
   }
   return tags;
@@ -309,7 +324,8 @@ const parsePixTags = (payload: string): PixTags => {
     throw new Error("bank-payment-invalid-pix-crc");
   }
 
-  const accountTag = tags.find(isPixMerchantAccountTag);
+  const accounts = tags.filter(isPixMerchantAccountTag);
+  const accountTag = accounts.length === 1 ? accounts[0] : null;
   const account = accountTag ? parseEmvTags(accountTag.value) : null;
   if (!account) throw new Error("bank-payment-invalid-pix");
 
@@ -683,22 +699,17 @@ const serializePayBySquarePayment = (
   payload: string,
   fields: Record<string, string>,
 ): string => {
-  const model = decodePayBySquare(payload);
-  const payment = model.payments[0];
-  if (!payment || payment.type !== PaymentOptions.PaymentOrder) {
-    throw new Error("bank-payment-unsupported-bysquare-type");
-  }
-
+  const { model, payment } = decodeSinglePaymentOrder(payload);
   const next = {
     ...payment,
     bankAccounts: [
-      { iban: fields["ACC"] ?? "" },
-      ...payment.bankAccounts.slice(1),
+      {
+        iban: fields["ACC"] ?? "",
+        ...(fields["BIC"] ? { bic: fields["BIC"] } : {}),
+      },
     ],
     beneficiary: { ...payment.beneficiary, name: fields["RN"] ?? "" },
   };
-  const bic = fields["BIC"];
-  if (bic && next.bankAccounts[0]) next.bankAccounts[0].bic = bic;
 
   delete next.amount;
   delete next.constantSymbol;
@@ -717,7 +728,7 @@ const serializePayBySquarePayment = (
 
   return encodePayBySquare({
     ...model,
-    payments: [next, ...model.payments.slice(1)],
+    payments: [next],
   });
 };
 

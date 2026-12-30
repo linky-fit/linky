@@ -206,17 +206,13 @@ describe("applyBankPaymentOfferSnapshot", () => {
     });
   });
 
-  it("keeps invitations with the same id from different offerers separate", () => {
-    const book = new Book();
-    for (const from of [payer, other])
-      book.apply(snapshot("offered", false, { from, offerer: from }));
-    expect(new Set(book.state.offers.map((o) => o.offerId)).size).toBe(2);
-  });
-
-  it("does not let another offerer collide with a grouped offer id", () => {
+  it("keeps invitations and closures scoped to each offerer sharing an id", () => {
     const book = new Book();
     book.apply(snapshot("offered", true));
+    for (const from of [payer, other])
+      book.apply(snapshot("offered", false, { from, offerer: from }));
     book.apply(snapshot("canceled", false, { offerer: payer }));
+    expect(new Set(book.state.offers.map((o) => o.offerId)).size).toBe(3);
     expect(
       book.state.offers.find((o) => o.offererPublicKey === me)?.status,
     ).toBe("offered");

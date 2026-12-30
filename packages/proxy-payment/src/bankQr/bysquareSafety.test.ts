@@ -39,21 +39,25 @@ describe("PAY by square decoder resource bounds", () => {
     );
   });
 
-  it("allows multiple complete payments and bank accounts", () => {
+  it("decodes complete batches but never presents them as a single payment", () => {
     const first = model.payments[0];
     if (!first) throw new Error("missing fixture payment");
-    const multiple = {
+    const orders = encode({ payments: [first, { ...first, amount: 21 }] });
+    const accounts = encode({
       payments: [
         {
           ...first,
           bankAccounts: [...first.bankAccounts, ...first.bankAccounts],
         },
-        first,
       ],
-    };
-    expect(decode(encode(multiple)).payments).toHaveLength(2);
-    expect(decode(encode(multiple)).payments[0]?.bankAccounts).toHaveLength(2);
-    expect(parseBankPayment(encode(multiple)).fields["AM"]).toBe("12.5");
+    });
+    expect(decode(orders).payments).toHaveLength(2);
+    expect(decode(accounts).payments[0]?.bankAccounts).toHaveLength(2);
+    for (const payload of [orders, accounts]) {
+      expect(() => parseBankPayment(payload)).toThrow(
+        "bank-payment-unsupported-bysquare-type",
+      );
+    }
   });
 
   it("bounds the intermediate text before splitting it into fields", () => {

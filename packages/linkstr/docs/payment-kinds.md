@@ -71,7 +71,7 @@ Generate a fresh `BankOfferId.make(crypto.randomUUID())` per offer. Every messag
 
 The receipt's `snapshot` is the same fact as an `OwnBankOfferSnapshotConfirmed` inbox echo. Apply either, and any `BankOfferSnapshotReceived` from the peer, with the offer reducer in `@linky-fit/proxy-payment`. Linkstr validates message shape and identifies the author. The application must check the invitation, selection, deadlines and bank instructions before acting.
 
-Correct an `InvalidBankOffer` before retrying. A delivery error can leave one copy published. For `bank_details_sent` Linkstr requires the self copy first, so that a restart can recover the choice. Other steps go to the recipient first. Retry the same action with the same payer and terms. A relay acknowledgement cannot prove either payment. `shouldPushBankOfferStatus` defaults to sending a push marker except for `settled` and `canceled`. Override with `pushMark` when needed.
+Correct an `InvalidBankOffer` before retrying. A delivery error can leave one copy published. For `offered`, `accepted` and `bank_details_sent`, Linkstr requires the self copy first so a restart can recover the invitation, consent and payer selection. Other steps go to the recipient first. Retry the same action with the same payer and terms. A relay acknowledgement cannot prove either payment. `shouldPushBankOfferStatus` defaults to sending a push marker except for `settled` and `canceled`. Override with `pushMark` when needed.
 
 ### Wire format
 

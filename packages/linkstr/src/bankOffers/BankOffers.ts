@@ -37,6 +37,8 @@ export class BankOffers extends Context.Service<BankOffers>()(
               pushMark:
                 draft.pushMark ?? shouldPushBankOfferStatus(draft.status),
               order:
+                draft.status === "offered" ||
+                draft.status === "accepted" ||
                 draft.status === "bank_details_sent"
                   ? "selfFirst"
                   : "recipientFirst",
