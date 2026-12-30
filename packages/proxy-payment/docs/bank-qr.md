@@ -40,7 +40,7 @@ A Pix code is rebuilt tag by tag with fresh lengths and CRC: the key or URL goes
 
 `formatDomesticBankAccount(iban)` renders CZ/SK IBANs the way their banks display them (`19-2000145399/0800`) and returns `null` for any other country.
 
-Repeated SPD fields, payme.sk parameters and Pix tag ids are rejected. Ask for a QR with a single transfer and unambiguous payment details.
+Repeated SPD fields, payme.sk parameters and Pix tag ids are rejected, including nested transaction references. A Pix code must have exactly one destination, either a static key or a dynamic URL. Ask for a QR with a single transfer and unambiguous payment details.
 
 ## Decoding bounds
 

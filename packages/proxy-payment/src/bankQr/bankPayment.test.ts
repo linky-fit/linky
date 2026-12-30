@@ -229,6 +229,18 @@ describe("pixPayment", () => {
     expect(getBankPaymentOfferCurrency(PIX_USD)).toBeNull();
   });
 
+  it("rejects CRC-valid Pix codes with competing destinations or transaction references", () => {
+    const keyAndUrl =
+      "00020126610014br.gov.bcb.pix0115bob@example.com2520pix.example.org/test520400005303986540510.005802BR5903Bob6003RIO62070503ABC6304C6C9";
+    const twoReferences =
+      "00020126370014br.gov.bcb.pix0115bob@example.com520400005303986540510.005802BR5903Bob6003RIO62140503ABC0503DEF63044284";
+    for (const payload of [keyAndUrl, twoReferences]) {
+      expect(() => parseBankPayment(payload)).toThrow(
+        /^bank-payment-invalid-pix$/,
+      );
+    }
+  });
+
   it("re-encodes edits with fresh lengths and CRC, cents and a txid", () => {
     const payment = parseBankPayment(PIX_STATIC);
 

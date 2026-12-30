@@ -297,22 +297,30 @@ const crc16Ccitt = (text: string): string => {
   return crc.toString(16).toUpperCase().padStart(4, "0");
 };
 
-const isPixMerchantAccountTag = (tag: EmvTag): boolean => {
-  const id = Number(tag.id);
-  if (id < 26 || id > 51) return false;
-  const gui = parseEmvTags(tag.value)?.find((subtag) => subtag.id === "00");
-  return gui?.value.toLowerCase() === PIX_GUI;
+const getEmvTagValue = (tags: readonly EmvTag[], id: string): string =>
+  tags.find((tag) => tag.id === id)?.value ?? "";
+
+const parsePixAccount = (tags: readonly EmvTag[]) => {
+  let result = null;
+  for (const tag of tags) {
+    const id = Number(tag.id);
+    if (id < 26 || id > 51) continue;
+    const account = parseEmvTags(tag.value);
+    if (!account) throw new Error("bank-payment-invalid-pix");
+    if (getEmvTagValue(account, "00").toLowerCase() !== PIX_GUI) continue;
+    const destinations = account.filter(({ id }) => id === "01" || id === "25");
+    if (result || destinations.length > 1)
+      throw new Error("bank-payment-invalid-pix");
+    result = { account, accountTag: tag, destination: destinations[0] };
+  }
+  if (!result) throw new Error("bank-payment-invalid-pix");
+  return result;
 };
 
 const isPixPayload = (payload: string): boolean =>
   payload.startsWith("000201") && /br\.gov\.bcb\.pix/i.test(payload);
 
-interface PixTags {
-  account: EmvTag[];
-  tags: EmvTag[];
-}
-
-const parsePixTags = (payload: string): PixTags => {
+const parsePixTags = (payload: string) => {
   const tags = isPixPayload(payload) ? parseEmvTags(payload) : null;
   if (!tags) throw new Error("bank-payment-invalid-pix");
 
@@ -324,10 +332,10 @@ const parsePixTags = (payload: string): PixTags => {
     throw new Error("bank-payment-invalid-pix-crc");
   }
 
-  const accounts = tags.filter(isPixMerchantAccountTag);
-  const accountTag = accounts.length === 1 ? accounts[0] : null;
-  const account = accountTag ? parseEmvTags(accountTag.value) : null;
-  if (!account) throw new Error("bank-payment-invalid-pix");
+  const data = tags.find((tag) => tag.id === "62");
+  const additional = data ? parseEmvTags(data.value) : [];
+  if (!additional || (data && !additional.length))
+    throw new Error("bank-payment-invalid-pix");
 
   const currency = tags.find((tag) => tag.id === "53")?.value;
   const country = tags.find((tag) => tag.id === "58")?.value.toUpperCase();
@@ -338,30 +346,22 @@ const parsePixTags = (payload: string): PixTags => {
     throw new Error("bank-payment-invalid-pix");
   }
 
-  return { account, tags };
+  return { ...parsePixAccount(tags), additional, tags };
 };
-
-const getEmvTagValue = (tags: readonly EmvTag[], id: string): string =>
-  tags.find((tag) => tag.id === id)?.value ?? "";
 
 const parsePixPayment = (input: string): BankPayment => {
   const payload = input.trim();
-  const { account, tags } = parsePixTags(payload);
+  const { account, additional, destination, tags } = parsePixTags(payload);
 
   const amount = getEmvTagValue(tags, "54");
   if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) {
     throw new Error("bank-payment-invalid-amount");
   }
 
-  // A dynamic Pix carries the payload URL instead of a key; the bank app
-  // resolves it, so the URL is what identifies where the money goes.
-  const reference = getEmvTagValue(
-    parseEmvTags(getEmvTagValue(tags, "62")) ?? [],
-    "05",
-  );
+  const reference = getEmvTagValue(additional, "05");
   return createBankPayment({
     fields: {
-      ACC: getEmvTagValue(account, "25") || getEmvTagValue(account, "01"),
+      ACC: destination?.value,
       AM: amount,
       CC: "BRL",
       CITY: getEmvTagValue(tags, "60"),
@@ -788,22 +788,18 @@ const serializePixPayment = (
   payload: string,
   fields: Record<string, string>,
 ): string => {
-  const { account, tags } = parsePixTags(payload);
-  const accountTag = tags.find(isPixMerchantAccountTag);
-  if (!accountTag) throw new Error("bank-payment-invalid-pix");
+  const { account, accountTag, additional, destination, tags } =
+    parsePixTags(payload);
   if (!fields["RN"]) throw new Error("bank-payment-invalid-recipient");
   if (!fields["CITY"]) throw new Error("bank-payment-invalid-city");
 
-  const keySubtagId = account.some((subtag) => subtag.id === "25")
-    ? "25"
-    : "01";
   const nextAccount = replaceEmvTag(
-    replaceEmvTag(account, keySubtagId, fields["ACC"] ?? ""),
+    replaceEmvTag(account, destination?.id ?? "01", fields["ACC"] ?? ""),
     "02",
     fields["MSG"] ?? "",
   );
   const additionalData = replaceEmvTag(
-    parseEmvTags(getEmvTagValue(tags, "62")) ?? [],
+    additional,
     "05",
     fields["RF"] || PIX_EMPTY_TXID,
   );
