@@ -1,0 +1,46 @@
+# Validate decrypted proxy payment rumors only. Other protocols also use 24135.
+kinds:
+  24135:
+    description: Private Proxy Payment
+    summary: "Unsigned offer snapshot inside a NIP-59 gift wrap. Exactly two p tags name the peer and author, in order. Offer, offerer and status must agree with the JSON content. Only the selected pair may exchange bank instructions. Never publish this kind directly."
+    in_use: true
+    content:
+      type: json
+    required: [p, offer, offerer, linky, status]
+    multiple: [p]
+    tags:
+      - name: p
+        next:
+          type: pubkey
+          required: true
+      - name: client
+        description: Opaque legacy message identifier
+        next:
+          type: free
+          required: true
+      - name: offer
+        next:
+          type: free
+          required: true
+      - name: offerer
+        next:
+          type: pubkey
+          required: true
+      - name: linky
+        next:
+          type: constrained
+          required: true
+          either: [bank_payment_offer]
+      - name: status
+        next:
+          type: constrained
+          required: true
+          either:
+            - offered
+            - accepted
+            - declined
+            - bank_details_sent
+            - accepted_by_other
+            - bank_paid
+            - settled
+            - canceled
