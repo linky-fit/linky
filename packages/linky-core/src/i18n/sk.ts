@@ -313,7 +313,7 @@ export const sk = {
   deleteFunds:
     "Skontrolujte všetky mincovne, čakajúce platby, prevody, pravidelné platby a registrácie adries. Žiadne peniaze sa nepresunuli.",
   deleteDisconnectSigner:
-    "Pred odstránením účtu odpojte podpisovú aplikáciu v Nastaveniach → Identita Nostr.",
+    "Pred odstránením účtu odpojte podpisovú aplikáciu v Nastaveniach → Identita Nostr. Šifrovaný zoznam kontaktov pre identitu z podpisovej aplikácie zostane na relayoch Nostru.",
   deleteIdentity:
     "Overte účet a najprv zálohujte a odstráňte vlastnú identitu.",
   deleteRetry:
@@ -355,7 +355,7 @@ export const sk = {
   signerActive:
     "Podpisová aplikácia je pripojená na tomto zariadení. Odpojením sa vrátite k predošlej identite.",
   signerPermissions:
-    "Vyberte dôveryhodnú aplikáciu. Povoľte a uložte všetky požadované oprávnenia na podpisovanie a šifrovanie. Nové správy sa synchronizujú s vaším účtom Linky.",
+    "Vyberte dôveryhodnú aplikáciu. Podpisová aplikácia vidí verejné kľúče vašich kontaktov, aby ich mohla zašifrovať pre túto identitu. Povoľte a uložte všetky požadované oprávnenia na podpisovanie a šifrovanie. Nové správy sa synchronizujú s vaším účtom Linky.",
   signerFailed:
     "Pripojenie zlyhalo. Skontrolujte oprávnenia na podpisovanie, šifrovanie a dešifrovanie.",
   signerUnavailable:

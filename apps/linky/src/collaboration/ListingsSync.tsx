@@ -16,7 +16,10 @@ import {
 import type { ListingsRecipient } from "@linky-fit/linky-core/lib/listingAudience";
 import type { ContactRecord } from "@linky-fit/linksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  currentPubkeyAtom,
+  externalSignerAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { useMemo } from "react";
 import { subscribeAppHidden } from "../platform/appHidden";
@@ -47,10 +50,12 @@ function Sync({
     networkEnabled && muteListSettled && contacts.complete,
     contacts.isCurrent,
   );
+  const signer = useAtomValue(externalSignerAtom);
+  const listingsEnabled = networkEnabled && !signer;
   const peerDocuments = usePeerListingsStore(ownPubkey);
-  useListingsWatch(ownPubkey, networkEnabled ? recipients : NO_RECIPIENTS);
+  useListingsWatch(ownPubkey, listingsEnabled ? recipients : NO_RECIPIENTS);
   useListingsPublisher(ownPubkey, recipients, {
-    active: networkEnabled && muteListSettled,
+    active: listingsEnabled && muteListSettled,
     read: contacts.rows !== undefined && peerDocuments.read,
     complete: contacts.complete && peerDocuments.complete,
     contactsCurrent: contacts.isCurrent,

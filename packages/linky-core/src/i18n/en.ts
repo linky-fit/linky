@@ -310,7 +310,7 @@ export const en = {
   deleteFunds:
     "Check every mint, pending payment, transfer, schedule and address claim. No money was moved.",
   deleteDisconnectSigner:
-    "Disconnect your signer in Settings → Nostr identity before deleting your account.",
+    "Disconnect your signer in Settings → Nostr identity before deleting your account. The encrypted contact list for your signer’s identity will remain on Nostr relays.",
   deleteIdentity:
     "Check the account and back up and remove any custom identity first.",
   deleteRetry:
@@ -352,7 +352,7 @@ export const en = {
   signerActive:
     "Your signer is connected on this device. Disconnect to use your previous identity.",
   signerPermissions:
-    "Choose an app you trust. Approve and remember each requested permission for signing and encryption. New messages sync with your Linky account.",
+    "Choose an app you trust. Your signer sees your contacts’ public keys to encrypt them for this identity. Approve and remember each requested permission for signing and encryption. New messages sync with your Linky account.",
   signerFailed:
     "Couldn’t connect. Check that the signer allows message signing, encryption and decryption.",
   signerUnavailable:

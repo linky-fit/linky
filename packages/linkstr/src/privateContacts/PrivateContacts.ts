@@ -1,10 +1,9 @@
-import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Context, Effect, Layer, Schema, Semaphore } from "effect";
 import { decrypt as legacyDecrypt } from "nostr-tools/nip04";
 import { decrypt, encrypt } from "nostr-tools/nip44";
-import { SomeRelaysUnanswered } from "../domain/errors";
+import { SignerUnavailable, SomeRelaysUnanswered } from "../domain/errors";
 import { isPubkey, type Pubkey, type UnixSeconds } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
@@ -15,7 +14,7 @@ import {
 } from "../internal/nostrEvent";
 import { publishPlainEvent, replacementDate } from "../internal/plainDelivery";
 import { fetchRawEvents, toPlainEvents } from "../internal/plainFetch";
-import { nip44ConversationKey } from "../internal/secp256k1";
+import { mayBeNip44Payload, nip44ConversationKey } from "../internal/secp256k1";
 import {
   additionalWriteRelays,
   allowedPeerRelay,
@@ -89,18 +88,34 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
             failures,
           })),
         );
-      const privateTags = (event: SignedPlainEvent, key: Uint8Array) => {
-        if (!event.content) return [];
-        try {
-          return decodeTags(
-            event.content.includes("?iv=")
-              ? legacyDecrypt(identity.secretKey, owner, event.content)
-              : decrypt(event.content, key),
-          );
-        } catch {
-          return null;
-        }
-      };
+      const key =
+        "secretKey" in identity
+          ? nip44ConversationKey(identity.secretKey, owner)
+          : null;
+      const privateTags = ({ content }: SignedPlainEvent) =>
+        Effect.promise(async () => {
+          if (!content) return [];
+          try {
+            if ("decrypt" in identity)
+              return mayBeNip44Payload(content)
+                ? decodeTags(await identity.decrypt(owner, content))
+                : null;
+            return decodeTags(
+              content.includes("?iv=")
+                ? legacyDecrypt(identity.secretKey, owner, content)
+                : decrypt(content, key!),
+            );
+          } catch {
+            return null;
+          }
+        });
+      const encryptTags = (plaintext: string) =>
+        "encrypt" in identity
+          ? Effect.tryPromise({
+              try: () => identity.encrypt(owner, plaintext),
+              catch: () => new SignerUnavailable({}),
+            })
+          : Effect.sync(() => encrypt(plaintext, key!));
 
       const fetch = () =>
         Effect.gen(function* () {
@@ -119,7 +134,6 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
             );
             events.push(...more.events);
           }
-          const key = nip44ConversationKey(identity.secretKey, owner);
           const found = new Map<Pubkey, NostrContact>();
           const add = (tags: NostrTags, list: string | null) => {
             for (const [type, p, , petname] of tags) {
@@ -134,7 +148,10 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
           };
           for (const [d, event] of latestSets(events)) {
             if (/^(mute|mutelists|block|blocked|blocklist)$/i.test(d)) continue;
-            const tags = [...event.tags, ...(privateTags(event, key) ?? [])];
+            const tags = [
+              ...event.tags,
+              ...((yield* privateTags(event)) ?? []),
+            ];
             add(
               tags,
               firstTagValue(tags, "title") ||
@@ -162,10 +179,9 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
         publications.withPermit(
           Effect.gen(function* () {
             const { events, failures } = yield* read([FOLLOW_SET]);
-            const key = nip44ConversationKey(identity.secretKey, owner);
-            // Stable on every device without reserving a common list name or advertising the app.
+            // A signer and a local key for the same identity must update the same set.
             const base = bytesToHex(
-              hmac(sha256, key, utf8ToBytes("linky.contacts.v1")),
+              sha256(utf8ToBytes("linky.contacts.v1:" + owner)),
             ).slice(0, 32);
             const owned = Array.from(latestSets(events)).filter(
               ([d]) =>
@@ -196,7 +212,7 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
                 return yield* new ContactSetConflict({
                   reason: "public members",
                 });
-              const tags = privateTags(event, key);
+              const tags = yield* privateTags(event);
               if (!tags)
                 return yield* new ContactSetConflict({ reason: "unreadable" });
               const members = tags.filter(([tag, p]) => {
@@ -229,11 +245,10 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
               const plaintext = JSON.stringify(members);
               if (utf8ToBytes(plaintext).length > 40960)
                 return yield* new ContactSetConflict({ reason: "too large" });
-              drafts.push({
-                kind: FOLLOW_SET,
-                tags,
-                content: encrypt(plaintext, key),
-              });
+              const content = yield* encryptTags(plaintext);
+              if (!mayBeNip44Payload(content))
+                return yield* new SignerUnavailable({});
+              drafts.push({ kind: FOLLOW_SET, tags, content });
             }
             const receipts = yield* Effect.forEach(
               drafts,
@@ -241,7 +256,7 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
                 publishPlainEvent(context, draft, sentAt, () => {
                   publishedAt = sentAt;
                 }),
-              { concurrency: 4 },
+              { concurrency: key ? 4 : 1 },
             );
             return {
               result: receipts,

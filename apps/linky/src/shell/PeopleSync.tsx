@@ -176,7 +176,7 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
       </Suspense>
       <Suspense fallback={null}>
         <ListingsSync
-          networkEnabled={enabled && !signer}
+          networkEnabled={enabled}
           muteListSettled={startSyncSettled}
         />
       </Suspense>

@@ -320,7 +320,7 @@ export const de = {
   deleteFunds:
     "Prüfe alle Mints, offenen Zahlungen, Überweisungen, Daueraufträge und Adressanfragen. Es wurde kein Geld bewegt.",
   deleteDisconnectSigner:
-    "Trenne den Signer unter Einstellungen → Nostr-Identität, bevor du dein Konto löschst.",
+    "Trenne den Signer unter Einstellungen → Nostr-Identität, bevor du dein Konto löschst. Die verschlüsselte Kontaktliste für die Identität deines Signers bleibt auf den Nostr-Relays.",
   deleteIdentity:
     "Prüfe das Konto und sichere und entferne zuerst eigene Identitäten.",
   deleteRetry:
@@ -362,7 +362,7 @@ export const de = {
   signerActive:
     "Dein Signer ist auf diesem Gerät verbunden. Trenne ihn, um deine vorherige Identität zu verwenden.",
   signerPermissions:
-    "Wähle eine vertrauenswürdige App. Erlaube und speichere alle angeforderten Berechtigungen zum Signieren und Verschlüsseln. Neue Nachrichten werden mit deinem Linky-Konto synchronisiert.",
+    "Wähle eine vertrauenswürdige App. Die Signer-App sieht die öffentlichen Schlüssel deiner Kontakte, um sie für diese Identität zu verschlüsseln. Erlaube und speichere alle angeforderten Berechtigungen zum Signieren und Verschlüsseln. Neue Nachrichten werden mit deinem Linky-Konto synchronisiert.",
   signerFailed:
     "Verbindung fehlgeschlagen. Prüfe die Berechtigungen zum Signieren, Verschlüsseln und Entschlüsseln.",
   signerUnavailable:

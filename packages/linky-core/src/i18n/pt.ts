@@ -320,7 +320,7 @@ export const pt = {
   deleteFunds:
     "Confira todas as casas da moeda, pagamentos pendentes, transferências, agendamentos e pedidos de endereço. Nenhum dinheiro foi movido.",
   deleteDisconnectSigner:
-    "Desconecte o assinador em Configurações → Identidade Nostr antes de excluir sua conta.",
+    "Desconecte o assinador em Configurações → Identidade Nostr antes de excluir sua conta. A lista de contatos criptografada para a identidade do assinador permanecerá nos relays do Nostr.",
   deleteIdentity:
     "Confira a conta, faça backup e remova qualquer identidade personalizada primeiro.",
   deleteRetry:
@@ -362,7 +362,7 @@ export const pt = {
   signerActive:
     "O assinador está conectado neste dispositivo. Desconecte para usar a identidade anterior.",
   signerPermissions:
-    "Escolha um aplicativo de confiança. Aprove e salve todas as permissões solicitadas para assinatura e criptografia. As novas mensagens são sincronizadas com sua conta Linky.",
+    "Escolha um aplicativo de confiança. O assinador vê as chaves públicas dos seus contatos para criptografá-las para esta identidade. Aprove e salve todas as permissões solicitadas para assinatura e criptografia. As novas mensagens são sincronizadas com sua conta Linky.",
   signerFailed:
     "Não foi possível conectar. Verifique as permissões para assinar, criptografar e descriptografar.",
   signerUnavailable:

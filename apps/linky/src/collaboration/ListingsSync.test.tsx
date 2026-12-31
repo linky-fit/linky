@@ -20,7 +20,10 @@ import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
 import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  externalSignerAtom,
+  sessionAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import {
   memoryKv,
@@ -357,4 +360,25 @@ it("backfills existing contacts only once complete", async () => {
   expect(publishPrivateContacts.mock.calls).toEqual([
     [[alice, bob].sort(), expect.any(Function)],
   ]);
+});
+
+it("backs up contacts but keeps listings offline for a connected signer", async () => {
+  const device = deviceWithGroupListing();
+  const { registry } = await renderSync(device);
+  await act(async () => {
+    registry.set(externalSignerAtom, {
+      pubkey: alice,
+      connectedAtSec: 1,
+      signEvent: vi.fn(),
+      encrypt: vi.fn(),
+      decrypt: vi.fn(),
+    });
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(10_000);
+  expect(publishPrivateContacts.mock.calls).toEqual([
+    [[bob], expect.any(Function)],
+  ]);
+  expect(publishListings).not.toHaveBeenCalled();
 });
