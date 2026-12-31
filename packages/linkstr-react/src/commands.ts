@@ -14,6 +14,7 @@ import {
   PrivateContacts,
   Profiles,
   RelayLists,
+  RemoteSigner,
   SeenReceipts,
   WrapInbox,
 } from "@linky-fit/linkstr";
@@ -204,6 +205,8 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     ),
   nostrConnectLogin: (request: NostrConnectRequest) =>
     run(Effect.flatMap(NostrConnect, (connect) => connect.login(request))),
+  createSignerPairing: (relays: ReadonlyArray<RelayUrl>) =>
+    run(Effect.flatMap(RemoteSigner, (signer) => signer.createPairing(relays))),
   publishListings: (draft: ListingsDraft) =>
     run(Effect.flatMap(Listings, (listings) => listings.publish(draft))),
   publishAppData: (draft: AppDataDraft) =>

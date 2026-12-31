@@ -103,6 +103,14 @@ export * from "./relayHealth/RelayHealth";
 export type { PeerPreferences } from "./relayLists/peer";
 export * from "./relayLists/domain";
 export * from "./relayLists/RelayLists";
+export { newSignerConnectionId } from "./remoteSigner/codec";
+export * from "./remoteSigner/domain";
+export {
+  BASIC_SIGNER_PERMISSIONS,
+  isRememberableSignerPermission,
+  signerPermission,
+} from "./remoteSigner/policy";
+export * from "./remoteSigner/RemoteSigner";
 export * from "./services/LinkstrIdentity";
 export * from "./services/NostrTransport";
 export * from "./services/RelayPolicy";

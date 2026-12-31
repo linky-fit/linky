@@ -1,6 +1,7 @@
 import { installDistribution } from "@linky-fit/linky-core/platform/features";
 import type { LightningInvoicePayment } from "@linky-fit/linky-core/state/wallet/walletCommands";
 import { AtomRegistry, RegistryContext } from "@linky-fit/linkstr-react";
+import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { encode } from "cbor-x";
 import { bech32 } from "@scure/base";
 import { Effect } from "effect";
@@ -66,6 +67,7 @@ const setup = async ({
   const requestSiteLoginConfirmation = vi
     .fn<(login: SiteLoginRequest) => Promise<void>>()
     .mockResolvedValue(undefined);
+  const requestAppConnection = vi.fn<ScanParams["requestAppConnection"]>();
   const requestLinkauthLogin = vi
     .fn<(link: string) => Promise<void>>()
     .mockResolvedValue(undefined);
@@ -108,6 +110,7 @@ const setup = async ({
       requestLightningInvoiceConfirmation,
       requestLnurlAuthConfirmation,
       requestLnurlWithdrawConfirmation,
+      requestAppConnection,
       requestLinkauthLogin,
       requestSiteLoginConfirmation,
       saveCashuFromText,
@@ -149,6 +152,7 @@ const setup = async ({
     requestLightningInvoiceConfirmation,
     requestLnurlAuthConfirmation,
     requestLnurlWithdrawConfirmation,
+    requestAppConnection,
     requestLinkauthLogin,
     requestSiteLoginConfirmation,
   };
@@ -238,6 +242,31 @@ describe("scanned LNURL-auth targets", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
+});
+
+describe("scanned nostrconnect:// links", () => {
+  const link = (perms: string) =>
+    `nostrconnect://${makeIdentity().pubkey}?relay=wss%3A%2F%2Frelay.example.com&secret=s3cret&url=https%3A%2F%2Fexample.com&perms=${encodeURIComponent(perms)}`;
+
+  it.each(["sign_event:24139", "sign_event:24138,sign_event:24139"])(
+    "keeps a link asking for %s with the one-shot site login",
+    async (perms) => {
+      const scan = await setup();
+      await scan.handle(link(perms));
+      expect(scan.requestSiteLoginConfirmation).toHaveBeenCalledOnce();
+      expect(scan.requestAppConnection).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["", "sign_event:1,nip44_decrypt"])(
+    "offers to connect the app behind any other link (%s)",
+    async (perms) => {
+      const scan = await setup();
+      await scan.handle(link(perms));
+      expect(scan.requestAppConnection).toHaveBeenCalledOnce();
+      expect(scan.requestSiteLoginConfirmation).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("scanned Cashu requests", () => {

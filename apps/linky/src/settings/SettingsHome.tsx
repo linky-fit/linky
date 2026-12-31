@@ -358,6 +358,11 @@ function SettingsHomeBody({
           "KeyRound",
           t("nostrIdentity"),
         )}
+        {linkRow(
+          { kind: "settingsConnectedApps" },
+          "Share2",
+          t("connectedApps"),
+        )}
         <DeleteAccountRow />
         <SignOutRow
           evoluConnected={evoluConnected}

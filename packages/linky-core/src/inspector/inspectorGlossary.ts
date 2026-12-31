@@ -381,6 +381,12 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user approved a Nostr Connect login and the NIP-46 exchange finished: Linky acked the connect, answered get_public_key and signed at most one login event (signedKind) with the identity key. No session is kept.",
   "nostrConnectLogin.failed":
     "An approved Nostr Connect login did not finish — the site never answered, asked for a signature other than a login, or no relay accepted the replies. The payload carries the error tag; the URI secret is never logged.",
+  "connectedApps.connected":
+    "The user connected another Nostr app over NIP-46, by approving its nostrconnect:// link or because the app presented the bunker:// link they made in Settings; from here on Linky answers its requests. The name and URL are the app's own unverified claims, and the pubkey link is the app's client key. The link's secret is never logged.",
+  "connectedApps.disconnected":
+    "A connected app was removed, and nothing it asks is answered anymore. The reason is user (Disconnect in Settings or in a request's dialog, or a cancelled connection), logout (the app said so itself) or undelivered (no relay took the answer to its link, so it was never connected).",
+  "connectedApps.answered":
+    "The user answered a connected app's request that no permission covered. The answer is once, always (the permission is kept with the connection and covers requests already waiting), reject (also the same app's waiting requests of the same kind) or disconnect. The permission names the NIP-46 method, with the event kind for a signature.",
   "linkauthLogin.resolved":
     "A #linkauth link (opened, scanned or pasted) was checked against the site it names: Linky fetched the origin's /.well-known/linkauth.json directly from the device. The outcome is verified, or the reason the login is not offered: unverified-domain (the document could not be loaded or is invalid; detail says why), callback-not-listed (the link's return address is not one the site published) or malformed-link. Verified carries the site's name, its relay count and the delivery kind (callback or nostr). The nonce link ties the check to the login's outcome.",
   "linkauthLogin.requested":

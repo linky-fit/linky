@@ -1696,6 +1696,53 @@ export const sk = {
   siteLoginSupportsLinky: "{site} podporuje prihlásenie cez Linky",
   siteLoginSupportsLinkyHint:
     "Namiesto toho použi tlačidlo na prihlásenie cez Linky priamo na {site}. Takýto prihlasovací kód môže ukázať akákoľvek stránka, preto ho Linky pre {site} neschváli.",
+  connectedApps: "Pripojené aplikácie",
+  connectedAppsEmpty: "Žiadne pripojené aplikácie",
+  connectedAppsIntro:
+    "Používajte svoju identitu z Linky v ďalších aplikáciách na Nostri. Kľúč zostáva v tomto zariadení a Linky aplikáciám odpovedá, len keď je otvorená. Na telefóne musí byť na obrazovke, druhú aplikáciu preto používajte na inom zariadení.",
+  connectedAppUnnamed: "Aplikácia bez názvu",
+  connectedAppsCreateLink: "Vytvoriť prihlasovací odkaz",
+  connectedAppsLinkHint:
+    "V druhej aplikácii zvoľte prihlásenie cez bunker alebo vzdialený podpis (remote signer) a vložte tento odkaz. Funguje raz a pre toho, kto ho použije prvý, preto ho dajte iba tejto aplikácii.",
+  connectedAppsLinkWaiting: "Čakám na aplikáciu…",
+  connectedAppsExternalSigner:
+    "Váš kľúč je v podpisovej aplikácii. Ďalšie aplikácie pripojte priamo k nej.",
+  connectedAppConnected: "Aplikácia {app} je pripojená",
+  connectedAppDisconnect: "Odpojiť",
+  connectedAppDisconnected: "Aplikácia {app} je odpojená",
+  signerAlwaysNotSaved:
+    "Povolené len tentoraz, pretože zariadenie nedokázalo povolenie uložiť.",
+  connectedAppsNotSaved:
+    "Nič sa nezmenilo, pretože to zariadenie nedokázalo uložiť. Uvoľnite miesto a skúste to znova.",
+  connectAppTo: "Pripojiť k",
+  connectAppAllows:
+    "Aplikácia uvidí váš verejný kľúč. Bez pýtania môže vo vašom mene zverejňovať príspevky, komentáre, preposlania a reakcie a prihlasovať sa k relayom. Na všetko ostatné sa vás Linky opýta.",
+  connectAppStartedHere:
+    "Pripojte ju, len ak ste s pripojením sami začali v danej aplikácii. Názov a adresu uvádza sama aplikácia, Linky ich nevie overiť.",
+  connectAppKeepOpen:
+    "Linky aplikácii odpovedá, len keď je otvorená, na telefóne len keď je na obrazovke. Odpojiť ju môžete v Nastaveniach, Pripojené aplikácie.",
+  connectAppConfirm: "Pripojiť",
+  connectAppUndelivered: "Aplikáciu sa cez jej relaye nepodarilo kontaktovať.",
+  signerActionProfile: "Zmeniť váš profil",
+  signerActionFollows: "Zmeniť zoznam sledovaných",
+  signerActionMessage: "Poslať súkromnú správu",
+  signerActionDelete: "Zmazať vaše príspevky",
+  signerActionRelays: "Zmeniť vaše relaye",
+  signerActionArticle: "Zverejniť článok",
+  signerActionUpload: "Nahrať alebo zmazať súbor",
+  signerActionZap: "Požiadať o zap",
+  signerActionEvent: "Podpísať udalosť druhu {kind}",
+  signerActionDecrypt: "Prečítať šifrovanú správu",
+  signerActionEncrypt: "Zašifrovať správu",
+  signerPromptDated: "Bude mať dátum {date}",
+  signerPromptPeer: "Konverzácia s {peer}",
+  signerPromptDecryptWarning:
+    "Voľba „Vždy povoliť“ aplikácii umožní čítať všetky vaše súkromné správy, aj budúce.",
+  signerPromptSensitiveWarning:
+    "Toto môže zmeniť váš verejný profil alebo to, kam chodia vaše platby a správy. Skôr než to povolíte, skontrolujte to.",
+  signerAllowOnce: "Povoliť raz",
+  signerAllowAlways: "Vždy povoliť",
+  signerReject: "Odmietnuť",
   lnurlWithdrawPreparing: "Pripravujem výber…",
   lnurlWithdrawPending: "Výber čaká na pripísanie do peňaženky.",
   lnurlWithdrawFailed:

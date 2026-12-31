@@ -1,10 +1,9 @@
 import { Effect, Exit, Fiber, Layer } from "effect";
-import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
 import { RelayUrl } from "../domain/primitives";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
-import { NostrTransport, RelayPublishResult } from "../services/NostrTransport";
-import type { NostrTransportService } from "../services/NostrTransport";
+import { NostrTransport } from "../services/NostrTransport";
 import { makeIdentity } from "../testing";
+import { relayBus } from "../testing/relayBus";
 import { NostrConnectClientDraft } from "./client";
 import {
   DEVICE_AUTHORIZATION_PERMISSION,
@@ -18,51 +17,6 @@ import { NostrConnectClient } from "./NostrConnectClient";
 const employee = makeIdentity();
 const device = makeIdentity();
 const relay = RelayUrl.make("wss://relay.test");
-
-const matches = (filter: Filter, event: NostrToolsEvent): boolean =>
-  (filter.kinds?.includes(event.kind) ?? true) &&
-  (filter.authors?.includes(event.pubkey) ?? true) &&
-  (filter["#p"]?.some((pubkey) =>
-    event.tags.some((tag) => tag[0] === "p" && tag[1] === pubkey),
-  ) ??
-    true);
-
-/** One relay both sides share: a publish reaches every open matching subscription. */
-const relayBus = (): NostrTransportService => {
-  const listeners = new Set<{
-    filters: ReadonlyArray<Filter>;
-    onEvent: (event: NostrToolsEvent) => void;
-  }>();
-  return {
-    publish: (relays, event) =>
-      Effect.sync(() => {
-        for (const listener of [...listeners]) {
-          if (listener.filters.some((filter) => matches(filter, event))) {
-            listener.onEvent(event);
-          }
-        }
-        return relays.map(
-          (url) =>
-            new RelayPublishResult({
-              relay: url,
-              accepted: true,
-              detail: null,
-            }),
-        );
-      }),
-    subscribe: (_relay, filters, onEvent, options) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const listener = { filters, onEvent };
-          listeners.add(listener);
-          options?.onEose?.();
-          return listener;
-        }),
-        (listener) => Effect.sync(() => listeners.delete(listener)),
-      ).pipe(Effect.andThen(Effect.never), Effect.scoped),
-    fetch: () => Effect.succeed([]),
-  };
-};
 
 const runBoth = <A, E>(
   program: Effect.Effect<A, E, NostrConnect | NostrConnectClient>,

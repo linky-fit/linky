@@ -1679,6 +1679,53 @@ export const en = {
   siteLoginSupportsLinky: "{site} supports logging in with Linky",
   siteLoginSupportsLinkyHint:
     "Use the Log in with Linky button on {site} instead. Any page can show a login code like this one, so Linky won't approve it for {site}.",
+  connectedApps: "Connected apps",
+  connectedAppsEmpty: "No connected apps",
+  connectedAppsIntro:
+    "Use your Linky identity in other Nostr apps. Your key stays on this device, and Linky answers the apps only while it is open. On a phone that means on screen, so use the other app on another device.",
+  connectedAppUnnamed: "Unnamed app",
+  connectedAppsCreateLink: "Create a login link",
+  connectedAppsLinkHint:
+    "In the other app, choose to log in with a bunker or remote signer and paste this link. It works once, for whoever uses it first, so give it only to that app.",
+  connectedAppsLinkWaiting: "Waiting for the app…",
+  connectedAppsExternalSigner:
+    "Your key is in a signer app. Connect other apps to that signer directly.",
+  connectedAppConnected: "{app} is connected",
+  connectedAppDisconnect: "Disconnect",
+  connectedAppDisconnected: "Disconnected from {app}",
+  signerAlwaysNotSaved:
+    "Allowed this time only, because this device couldn't save the permission.",
+  connectedAppsNotSaved:
+    "Nothing changed, because this device couldn't save it. Free up some storage and try again.",
+  connectAppTo: "Connect to",
+  connectAppAllows:
+    "The app will see your public key. Without asking, it can post notes, comments, reposts and reactions as you and log in to relays. Linky asks you about everything else.",
+  connectAppStartedHere:
+    "Only connect if you started this in the app yourself. The app states its own name and address; Linky can't verify them.",
+  connectAppKeepOpen:
+    "Linky answers the app only while it is open, on a phone only while it is on screen. You can disconnect it in Settings, Connected apps.",
+  connectAppConfirm: "Connect",
+  connectAppUndelivered: "Couldn't reach the app over its relays.",
+  signerActionProfile: "Change your profile",
+  signerActionFollows: "Change your follow list",
+  signerActionMessage: "Send a private message",
+  signerActionDelete: "Delete your posts",
+  signerActionRelays: "Change your relays",
+  signerActionArticle: "Publish an article",
+  signerActionUpload: "Upload or delete a file",
+  signerActionZap: "Request a zap",
+  signerActionEvent: "Sign an event of kind {kind}",
+  signerActionDecrypt: "Read an encrypted message",
+  signerActionEncrypt: "Encrypt a message",
+  signerPromptDated: "Will be dated {date}",
+  signerPromptPeer: "Conversation with {peer}",
+  signerPromptDecryptWarning:
+    "“Always allow” lets the app read all your private messages, including future ones.",
+  signerPromptSensitiveWarning:
+    "This can change your public profile or where your payments and messages go. Check it before you allow it.",
+  signerAllowOnce: "Allow once",
+  signerAllowAlways: "Always allow",
+  signerReject: "Reject",
   lnurlWithdrawPreparing: "Preparing withdrawal…",
   lnurlWithdrawPending: "Withdrawal is waiting to settle into the wallet.",
   lnurlWithdrawFailed:
