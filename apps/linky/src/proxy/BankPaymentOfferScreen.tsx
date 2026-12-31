@@ -1,8 +1,7 @@
-import { formatShortNpub } from "@linky-fit/linky-core/utils/formatting";
 import { proxyContactsAtom } from "@linky-fit/linky-core/state/contacts/proxyContacts";
 import { ReportWarning, SafetyButton } from "../contacts/Moderation";
 import { RepayButton } from "./RepayButton";
-import { parsePubkey } from "@linky-fit/linkstr";
+import { encodeNpub, parsePubkey, type Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
@@ -23,23 +22,27 @@ import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useP
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+import {
+  bankPaymentOfferMessagesAtom,
+  contactPubkeysAtom,
+} from "@linky-fit/linky-core/state/messages/bankOffers";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
-import type {
-  ContactRowLike,
-  LocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   BANK_PAYMENT_OFFER_EXTENSION_SEC,
   bankPaymentOfferExpiresAtSec,
   decodeBankPaymentOffer,
+  hasBankPaymentOfferTimedPhase,
   isBankPaymentOfferExpired,
   isTerminalBankPaymentOfferStatus,
   tryParseBankPayment,
   type BankOfferStatus,
+  type BankOfferStep,
+  type BankPaymentOfferCurrency,
 } from "@linky-fit/proxy-payment";
 import {
   Avatar,
@@ -95,6 +98,13 @@ const contactIdOf = (message: LocalNostrMessage) => message.contactId;
 const offerIdOf = (message: LocalNostrMessage) =>
   decodeBankPaymentOffer(message.content)?.offerId ?? "";
 
+interface OfferPerson {
+  readonly name: string;
+  readonly pictureUrl: string | null;
+  /** Not in the user's contacts, which a "?" says beside the name. */
+  readonly unknown: boolean;
+}
+
 /** One proxy payment offer as its offerer or one of its payers follows it. */
 export function BankPaymentOfferScreen() {
   const route = useRoute("bankPaymentOffer");
@@ -144,6 +154,8 @@ function OfferDetail({
   const mutual = useAtomValue(proxyContactsAtom);
   const ownPubkey = useAtomValue(currentPubkeyAtom);
   const offerMessages = useAtomValue(bankPaymentOfferMessagesAtom);
+  const { contactIdFor, pubkeyFor } = useAtomValue(contactPubkeysAtom);
+  const unknownNames = useAtomValue(unknownNamesAtom);
   const pictures = useNostrPictureByNpub();
   const copyText = useCopyText();
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -218,7 +230,7 @@ function OfferDetail({
 
   const respond = async (
     message: LocalNostrMessage,
-    status: BankOfferStatus,
+    status: BankOfferStep,
     options?: Parameters<typeof respondToBankPaymentOffer>[2],
   ) => {
     setErrorText(null);
@@ -226,23 +238,25 @@ function OfferDetail({
     if (!sent) setErrorText(t("spdPaymentOfferFailed"));
     return sent;
   };
-  const canExtend =
-    isCreatedByMe &&
-    (timerEntry?.info.status === "offered" ||
-      timerEntry?.info.status === "bank_details_sent");
   const extend = useSingleFlight(async () => {
     const target = timerEntry;
-    if (!target || !canExtend) return;
-    for (const thread of target.info.status === "offered"
+    if (!target || !hasBankPaymentOfferTimedPhase(target.info.status)) return;
+    // The offerer repeats the message that set the deadline; a payer has a step of their own.
+    const ownStep =
+      target.info.status === "bank_details_sent"
+        ? "bank_details_sent"
+        : "offered";
+    const step = isCreatedByMe ? ownStep : "extended";
+    for (const thread of isCreatedByMe && target.info.status === "offered"
       ? offerEntries
       : [target]) {
       if (thread.info.status !== target.info.status) continue;
       const expiresAtSec = thread.info.expiresAtSec;
       if (expiresAtSec === null || expiresAtSec <= nowSeconds()) continue;
       if (
-        !(await respond(thread.message, thread.info.status, {
+        !(await respond(thread.message, step, {
           expiresAtSec: expiresAtSec + BANK_PAYMENT_OFFER_EXTENSION_SEC,
-          withPush: true,
+          withPush: isCreatedByMe,
         }))
       )
         break;
@@ -296,19 +310,17 @@ function OfferDetail({
       <Text bold color="$colorSubtle">
         {formatRemainingTime(remainingSec, t)}
       </Text>
-      {canExtend ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          loading={extend.busy}
-          disabled={remainingSec <= 0 || extend.busy}
-          aria-label={t("bankPaymentOfferNeedMoreTime")}
-          testID="bank-payment-offer-extend"
-          onPress={() => void extend.run()}
-        >
-          {t("bankPaymentOfferExtendOneMinute")}
-        </Button>
-      ) : null}
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={extend.busy}
+        disabled={remainingSec <= 0 || extend.busy}
+        aria-label={t("bankPaymentOfferNeedMoreTime")}
+        testID="bank-payment-offer-extend"
+        onPress={() => void extend.run()}
+      >
+        {t("bankPaymentOfferExtendOneMinute")}
+      </Button>
     </Row>
   );
 
@@ -374,12 +386,20 @@ function OfferDetail({
   const amountText = entry.info.amountSat
     ? formatDisplayedAmountText(entry.info.amountSat)
     : entry.info.amountText;
-  const contactOf = (contactId: string) =>
-    contacts.find((contact) => (contact.id ?? "").trim() === contactId.trim());
-  const nameOf = (contact?: ContactRowLike | null) =>
-    contact?.name?.trim() ||
-    (contact?.npub ? formatShortNpub(contact.npub) : t("unknownContactTitle"));
-  const requesterName = nameOf(contactOf(entry.message.contactId));
+  const personOf = (peer: Pubkey | null): OfferPerson => {
+    const npub = peer && encodeNpub(peer);
+    const contactId = peer && contactIdFor(peer);
+    const contact = contacts.find(({ id }) => id === contactId);
+    return {
+      name:
+        contact?.name?.trim() ||
+        (npub && unknownNames[npub]) ||
+        t("unknownContactTitle"),
+      pictureUrl: contactPictureUrl(npub, pictures),
+      unknown: !contact || isDeletedContact(contact),
+    };
+  };
+  const requester = personOf(pubkeyFor(entry.message.contactId));
   const remainingOf = (target: BankPaymentOfferEntry) => {
     const expiresAtSec = bankPaymentOfferExpiresAtSec(
       target.info,
@@ -395,15 +415,8 @@ function OfferDetail({
       activeEntry.info.status !== "settled" &&
       activeEntry.info.status !== "canceled";
     const acceptingName = accepting
-      ? nameOf(contactOf(accepting.message.contactId))
+      ? personOf(pubkeyFor(accepting.message.contactId)).name
       : "";
-    const recipient = (contact: ContactRowLike | null | undefined) => ({
-      name: nameOf(contact),
-      pictureUrl: contactPictureUrl(
-        normalizeNpubIdentifier(contact?.npub ?? ""),
-        pictures,
-      ),
-    });
     const owner = parsePubkey(ownPubkey ?? "");
     const record = owner
       ? bankPaymentOfferStorage
@@ -421,7 +434,7 @@ function OfferDetail({
         <Stack alignItems="center" gap="$sm">
           <OfferAmount
             amount={activeEntry.info.amountSat ?? amountText}
-            fiat={activeEntry.info.amountText}
+            currency={activeEntry.info.currency}
           />
           <RecipientProgress status={activeEntry.info.status} t={t} />
           {remainingSec !== null ? timer(remainingSec) : null}
@@ -444,7 +457,7 @@ function OfferDetail({
             return (
               <OfferRecipientRow
                 key={message.contactId}
-                {...recipient(contactOf(message.contactId))}
+                person={personOf(pubkeyFor(message.contactId))}
                 status={status}
                 label={
                   status === "canceled" && info.bankPaidAtSec
@@ -454,10 +467,10 @@ function OfferDetail({
               />
             );
           })}
-          {queued.map(({ contact, peer }) => (
+          {queued.map(({ peer }) => (
             <OfferRecipientRow
               key={peer}
-              {...recipient(contact)}
+              person={personOf(peer)}
               status="queued"
               label={t("bankPaymentOfferStatusQueued")}
             />
@@ -537,12 +550,12 @@ function OfferDetail({
         amount={
           <OfferAmount
             amount={entry.info.amountSat ?? amountText}
-            fiat={entry.info.amountText}
+            currency={entry.info.currency}
           />
         }
         description={t("bankPaymentOfferRejectedDescription").replace(
           "{name}",
-          requesterName,
+          requester.name,
         )}
         action={t("chatImageBackToChat")}
         onClose={close}
@@ -565,7 +578,7 @@ function OfferDetail({
           title={t("bankPaymentOfferCanceledTitle")}
           description={t("bankPaymentOfferCanceledDescription").replace(
             "{name}",
-            requesterName,
+            requester.name,
           )}
           action={t("close")}
           onClose={close}
@@ -578,8 +591,8 @@ function OfferDetail({
   const intro = (
     <RequesterIntro
       amount={entry.info.amountSat ?? amountText}
-      fiat={entry.info.amountText}
-      requesterName={requesterName}
+      currency={entry.info.currency}
+      requester={requester}
       status={entry.info.status}
       t={t}
     />
@@ -587,8 +600,8 @@ function OfferDetail({
   const remainingSec = remainingOf(entry);
 
   if (entry.info.status === "offered" && entry.message.direction === "in") {
-    const requester = parsePubkey(entry.message.pubkey);
-    const canAccept = requester !== null && mutual.has(requester);
+    const offerer = parsePubkey(entry.message.pubkey);
+    const canAccept = offerer !== null && mutual.has(offerer);
     return frame(
       <>
         <Stack alignItems="center" gap="$md">
@@ -628,7 +641,7 @@ function OfferDetail({
         title={t("spdPaymentInvalid")}
         description={t("bankPaymentOfferInvalidInstructions").replace(
           "{name}",
-          requesterName,
+          requester.name,
         )}
         action={t("chatImageBackToChat")}
         onClose={close}
@@ -654,7 +667,7 @@ function OfferDetail({
           <StateTitle>{t("bankPaymentOfferWaitingForSatsTitle")}</StateTitle>
           <OfferAmount
             amount={entry.info.amountSat ?? amountText}
-            fiat={entry.info.amountText}
+            currency={entry.info.currency}
           />
           <RecipientProgress status={entry.info.status} t={t} />
         </Stack>
@@ -668,7 +681,7 @@ function OfferDetail({
           <MutedCopy>
             {t("bankPaymentOfferWaitingForSatsDescription").replace(
               "{name}",
-              requesterName,
+              requester.name,
             )}
           </MutedCopy>
           {remainingSec !== null ? timer(remainingSec) : null}
@@ -818,23 +831,17 @@ function ClosedOffer({
 
 function OfferAmount({
   amount,
-  fiat,
+  currency,
 }: {
   readonly amount: number | string;
-  readonly fiat: string;
+  /** The bank transfer's currency; the amount stays in the display unit. */
+  readonly currency: BankPaymentOfferCurrency | null;
 }) {
-  const { displayCurrency } = useDisplayAmounts();
-  const { lang } = useTranslation();
-  const showSats =
-    typeof amount === "number" &&
-    displayCurrency !== "sat" &&
-    displayCurrency !== "hidden";
   return (
     <Stack alignItems="center" gap="$xs">
       <DisplayAmount amount={amount} testID="bank-payment-amount" />
-      {showSats ? <Text>{amount.toLocaleString(lang)} sat</Text> : null}
-      {displayCurrency !== "hidden" ? (
-        <Pill size="sm" label={fiat} testID="bank-payment-currency" />
+      {currency !== null ? (
+        <Pill size="sm" label={currency} testID="bank-payment-currency" />
       ) : null}
     </Stack>
   );
@@ -842,24 +849,42 @@ function OfferAmount({
 
 function RequesterIntro({
   amount,
-  fiat,
-  requesterName,
+  currency,
+  requester,
   status,
   t,
 }: {
   readonly amount: number | string;
-  readonly fiat: string;
-  readonly requesterName: string;
+  readonly currency: BankPaymentOfferCurrency | null;
+  readonly requester: OfferPerson;
   readonly status: BankOfferStatus;
   readonly t: Translate;
 }) {
   return (
     <Stack alignItems="center" gap="$sm" width="100%">
-      <Text variant="title" textAlign="center">
-        {t("bankPaymentOfferRequestedBy").replace("{name}", requesterName)}
-      </Text>
-      <OfferAmount amount={amount} fiat={fiat} />
+      <Avatar
+        size="lg"
+        name={requester.name}
+        uri={requester.pictureUrl ?? undefined}
+      />
+      <Row gap="$sm" alignItems="center" justifyContent="center">
+        <Text variant="title" textAlign="center" flexShrink={1}>
+          {t("bankPaymentOfferRequestedBy").replace("{name}", requester.name)}
+        </Text>
+        {requester.unknown ? <UnknownPill /> : null}
+      </Row>
+      <OfferAmount amount={amount} currency={currency} />
       <RecipientProgress status={status} t={t} />
+    </Stack>
+  );
+}
+
+/** Marks someone who is not in the user's contacts, as in the contacts list. */
+function UnknownPill() {
+  return (
+    // The pill aligns to the top of a row; its own box centers it.
+    <Stack>
+      <Pill size="sm" label="?" tone="warning" />
     </Stack>
   );
 }
@@ -928,21 +953,28 @@ const STATUS_TONES: Record<BankOfferStatus | "queued", Tone> = {
 };
 
 function OfferRecipientRow({
-  name,
-  pictureUrl,
+  person,
   status,
   label,
 }: {
-  readonly name: string;
-  readonly pictureUrl: string | null;
+  readonly person: OfferPerson;
   readonly status: BankOfferStatus | "queued";
   readonly label: string;
 }) {
   return (
     <ListRow
       testID={`bank-payment-offer-recipient-${status}`}
-      leading={<Avatar name={name} uri={pictureUrl ?? undefined} />}
-      title={name}
+      leading={
+        <Avatar name={person.name} uri={person.pictureUrl ?? undefined} />
+      }
+      title={
+        <Row gap="$sm">
+          <Text numberOfLines={1} flexShrink={1}>
+            {person.name}
+          </Text>
+          {person.unknown ? <UnknownPill /> : null}
+        </Row>
+      }
       trailing={
         // The pill aligns to the top of a row; its own box centers it.
         <Stack>

@@ -5,7 +5,7 @@ import {
   clampBankPaymentOfferRecipientCount,
   clampBankPaymentOfferStaggerDelaySec,
   emptyBankPaymentOfferState,
-  type BankOfferStatus,
+  type BankOfferStep,
   type BankPaymentOfferResponseOptions,
   type BankPaymentOfferState,
 } from "@linky-fit/proxy-payment";
@@ -141,7 +141,7 @@ export interface BankOfferCommands {
   /** Answers an offer from its chat row; closing or settling answers every payer. */
   readonly respondToBankPaymentOffer: (
     message: LocalNostrMessage,
-    nextStatus: BankOfferStatus,
+    nextStatus: BankOfferStep,
     options?: BankPaymentOfferResponseOptions,
   ) => Promise<boolean>;
 }

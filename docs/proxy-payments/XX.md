@@ -67,7 +67,8 @@ Here is Alice's first rumor to Bob, before encryption.
 ```
 
 Include each tag exactly once with the arity shown, except that `expires`
-is required only on `offered` and `bank_details_sent` and forbidden otherwise.
+is required only on `offered`, `bank_details_sent` and `extended` and
+forbidden otherwise.
 Ignore tag order and unknown tags. Reject malformed messages, unknown
 statuses and duplicate recognized tags.
 
@@ -104,6 +105,7 @@ under a different offerer identifies a separate offer.
 | `declined` | Payer | End this invitation only. |
 | `bank_details_sent` | Offerer | Select this accepting payer and include the bank QR. |
 | `accepted_by_other` | Offerer | Close another still-open invitation without naming the selected payer. |
+| `extended` | Payer | Move the deadline of the current invitation, acceptance or selection to a later `expires`. Changes nothing else. |
 | `bank_paid` | Selected payer | Report having made the bank transfer. |
 | `settled` | Offerer | Report having reimbursed the selected payer after `bank_paid`. Close the whole offer. |
 | `canceled` | Offerer | Withdraw the unsettled offer for everyone. |
@@ -160,15 +162,18 @@ are known, then recheck them.
 
 ## Deadlines
 
-An acceptance inherits its invitation's deadline. Selection starts a new
-deadline. At or after the applicable deadline do not accept, select or
+An acceptance inherits its invitation's deadline. Selection sets a new
+one. At or after the applicable deadline do not accept, select or
 start a bank transfer. Use Unix time, never randomized envelope timestamps.
 
-The offerer may extend a live invitation or selection by repeating the
-same message with a later `expires` and a recomputed rumor id.
+Either participant may extend a live deadline. The offerer repeats
+`offered` or `bank_details_sent` with a later `expires` and a recomputed
+rumor id, and may repeat `offered` for a payer who already accepted. The
+payer sends `extended`. It needs no consent and binds nobody to pay. The
+offerer can still withdraw the offer.
 Use the sender’s own clock for `created_at`, even for same-second updates.
-Use the greatest deadline for that pair and phase. A retry preserves the
-deadline. An extension cannot invalidate a reply. If Bob accepts at +5
+Use the greatest deadline seen for that pair, in whatever order messages
+arrive. A retry preserves the deadline. An extension cannot invalidate a reply. If Bob accepts at +5
 seconds and Alice extends the invitation at +6, it stays accepted.
 Likewise, a `bank_paid` at +290 survives a details extension at +291
 in either order.

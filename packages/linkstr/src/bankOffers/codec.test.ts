@@ -100,4 +100,25 @@ describe("proxy payment rumors", () => {
       expiresAtSec: null,
     });
   });
+
+  it("lets the payer set a later deadline without taking the offerer's role", () => {
+    const expiresAtSec = UnixSeconds.make(sentAt + 360);
+    const extended = encodeBankOfferRumor(
+      new BankOfferDraft({
+        ...draft,
+        to: alice,
+        status: "extended",
+        expiresAtSec,
+      }),
+      bob,
+      sentAt,
+    );
+    expect(
+      Result.getOrThrow(decodeBankOfferRumor(extended, alice)),
+    ).toMatchObject({ from: bob, offerer: alice, expiresAtSec });
+    const tags = extended.tags.filter(([name]) => name !== "expires");
+    expect(
+      Result.isFailure(decodeBankOfferRumor({ ...extended, tags }, alice)),
+    ).toBe(true);
+  });
 });

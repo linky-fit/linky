@@ -11,6 +11,7 @@ import { rumorWithHash, type Rumor } from "../internal/nostrEvent";
 import {
   bankOfferTerms,
   isOffererBankPaymentOfferStatus,
+  isTimedBankOfferStep,
   type BankOfferDraft,
 } from "./domain";
 import {
@@ -32,10 +33,8 @@ export const encodeBankOfferRumor = (
   draft: BankOfferDraft,
   author: Pubkey,
   sentAt: UnixSeconds,
-): Rumor => {
-  const timed =
-    draft.status === "offered" || draft.status === "bank_details_sent";
-  return rumorWithHash({
+): Rumor =>
+  rumorWithHash({
     pubkey: author,
     created_at: sentAt,
     kind: BANK_OFFER_KIND,
@@ -45,7 +44,7 @@ export const encodeBankOfferRumor = (
       ["status", draft.status],
       ["sat", String(draft.amountSat)],
       ["fiat", draft.fiatAmount, draft.currency],
-      ...(timed && draft.expiresAtSec
+      ...(isTimedBankOfferStep(draft.status) && draft.expiresAtSec
         ? [["expires", String(draft.expiresAtSec)]]
         : []),
       ["linky", BANK_OFFER_VALUE],
@@ -53,7 +52,6 @@ export const encodeBankOfferRumor = (
     content:
       draft.status === "bank_details_sent" ? (draft.spdPayload ?? "") : "",
   });
-};
 
 export const decodeBankOfferRumor = (
   rumor: Rumor,
@@ -87,7 +85,7 @@ export const decodeBankOfferRumor = (
   const { status } = terms.value;
   const details = status === "bank_details_sent";
   const expiresAtSec = integer(tags.get("expires")?.[0]);
-  if (details || status === "offered") {
+  if (isTimedBankOfferStep(status)) {
     if (!isUnixSeconds(expiresAtSec) || expiresAtSec <= rumor.created_at)
       return invalid;
   } else if (tags.has("expires")) return invalid;

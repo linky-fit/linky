@@ -125,12 +125,11 @@ export const formatChatMessagePreviewText = ({
         direction === "out"
           ? "bankPaymentOfferPreviewOutgoing"
           : "bankPaymentOfferPreviewIncoming";
-      const hidden =
-        bankPaymentOffer.amountSat &&
-        formatDisplayedAmountText(bankPaymentOffer.amountSat) === "*****";
       return t(key).replace(
         "{amount}",
-        hidden ? "*****" : bankPaymentOffer.amountText,
+        bankPaymentOffer.amountSat
+          ? formatDisplayedAmountText(bankPaymentOffer.amountSat)
+          : bankPaymentOffer.amountText,
       );
     }
     const unmatched = getUnmatchedBankPaymentOfferStatus(bankPaymentOffer);

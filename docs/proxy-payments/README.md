@@ -46,8 +46,12 @@ reimbursement. It records the outcome locally and uses authenticated
 inbox history to retry missed final messages without another debit. After a crash with an uncertain payment,
 check wallet history and reconcile with the payer before paying manually.
 
-The phone screenshots show the invitation [before](./screenshots/before-invite.png)
-and [after](./screenshots/after-invite.png) adding the exact bank amount.
+The invitation shows the reimbursement in the payer's display unit and
+only names the currency of the bank transfer, whose exact amount comes with
+the bank details. The phone screenshots show it from
+[a contact](./screenshots/after-invite.png) and from
+[someone the payer no longer has as a contact](./screenshots/after-invite-unknown.png).
+Before this change it was [anonymous](./screenshots/before-invite.png).
 
 ## How to submit
 
@@ -101,7 +105,8 @@ without publishing private traffic. No real money is needed.
   Simulate reimbursement once, lose the first `settled` publication and
   retry. Both peers see closure. Only Bob receives the simulated payment.
 - Cross an extension with an acceptance and then with a payment report.
-  Both replies must survive in either delivery order. On Bob's second
+  Both replies must survive in either delivery order. Repeat it with the
+  payer's `extended`. Both peers end on the later deadline. On Bob's second
   device, deliver details before his acceptance and check that he must wait.
 - Delay `bank_paid` past the details deadline. The report still requires
   verification. If cancellation arrived first, retain the report for

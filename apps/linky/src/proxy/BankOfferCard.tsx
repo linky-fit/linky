@@ -1,4 +1,3 @@
-import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { RepayButton } from "./RepayButton";
 import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import {
@@ -87,7 +86,6 @@ export function BankOfferCard({
   onOpenDetails,
   onSettle,
 }: BankOfferCardProps) {
-  const { displayCurrency } = useDisplayAmounts();
   const timed = hasBankPaymentOfferTimedPhase(info.status);
   const nowSec = useNowSec(timed);
   const unmatched = getUnmatchedBankPaymentOfferStatus(info);
@@ -120,11 +118,11 @@ export function BankOfferCard({
         />
       </Row>
       {unmatched ? null : <Amount size="md" value={amountText} />}
-      {displayCurrency !== "hidden" && !unmatched && info.currency !== null ? (
+      {!unmatched && info.currency !== null ? (
         <Row>
           <Pill
             size="sm"
-            label={info.amountText}
+            label={info.currency}
             testID="chat-bank-payment-offer-currency"
           />
         </Row>

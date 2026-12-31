@@ -194,6 +194,38 @@ describe("applyBankPaymentOfferSnapshot", () => {
     },
   );
 
+  it.each([true, false])(
+    "gives the payer's extension to the invitation, acceptance and selection (extension first = %s)",
+    (first) => {
+      const book = new Book();
+      const deadline = () => book.state.offers[0]?.expiresAtSec;
+      const extended = (extraSec: number) =>
+        snapshot("extended", false, {
+          expiresAtSec: UnixSeconds.make(START + 300 + extraSec),
+        });
+      const steps = [
+        snapshot("offered", true),
+        snapshot("accepted", false),
+        snapshot("bank_details_sent", true),
+      ];
+      steps.forEach((step, index) => {
+        const extension = extended(60 * (index + 1));
+        for (const event of first ? [extension, step] : [step, extension])
+          book.apply(event);
+        expect(book.state.offers[0]?.status).toBe(step.status);
+        expect(deadline()).toBe(START + 300 + 60 * (index + 1));
+      });
+      expect(book.apply(extended(30))).toEqual([]);
+      expect(deadline()).toBe(START + 480);
+      book.apply(snapshot("canceled", true));
+      book.apply(extended(600));
+      expect(book.state.offers[0]).toMatchObject({
+        status: "canceled",
+        expiresAtSec: null,
+      });
+    },
+  );
+
   it("retains a payment report when a different payer's closure arrived before selection", () => {
     const book = new Book();
     book.apply(snapshot("canceled", true, { from: other }));

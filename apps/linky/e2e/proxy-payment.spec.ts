@@ -313,8 +313,13 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
         ).toBeEnabled();
       }
       await expect(b.page.getByTestId("bank-payment-currency")).toHaveText(
-        "1.00 CZK",
+        "CZK",
       );
+      // A payer who needs more time moves the deadline on both sides.
+      for (const text of [/^5:\d\d remaining$/, /^6:\d\d remaining$/]) {
+        await b.page.getByTestId("bank-payment-offer-extend").click();
+        await expect(shown(a.page.getByText(text))).toBeVisible();
+      }
       // Let both acceptances reach the relay before A can close the loser's offer.
       await a.context.setOffline(true);
       try {

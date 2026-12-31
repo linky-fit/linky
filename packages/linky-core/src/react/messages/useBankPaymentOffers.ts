@@ -41,7 +41,7 @@ import {
   type AppliedBankPaymentOfferSnapshot,
   type BankPaymentOfferCurrency,
   type BankPaymentOfferOutcome,
-  type BankOfferStatus,
+  type BankOfferStep,
   type BankPaymentOffer,
   type BankPaymentOfferResponseOptions,
   type BankPaymentOfferState,
@@ -250,7 +250,7 @@ export const useBankPaymentOffers = ({
   const respondToOffer = React.useCallback(
     async (
       offer: BankPaymentOffer,
-      nextStatus: BankOfferStatus,
+      nextStatus: BankOfferStep,
       options?: BankPaymentOfferResponseOptions,
     ): Promise<boolean> => {
       if (nextStatus === "accepted" && !isMutual(offer.peer)) {
@@ -428,7 +428,7 @@ export const useBankPaymentOffers = ({
   const respondToBankPaymentOfferWithGroupState = React.useCallback(
     async (
       message: LocalNostrMessage,
-      nextStatus: BankOfferStatus,
+      nextStatus: BankOfferStep,
       options?: BankPaymentOfferResponseOptions,
     ) => {
       const offer = resolveOffer(message);
@@ -1049,7 +1049,7 @@ export const useBankOfferCommands = () => {
         (await commands?.read().requestBankPaymentOffer(request)) ?? null,
       respondToBankPaymentOffer: async (
         message: LocalNostrMessage,
-        nextStatus: BankOfferStatus,
+        nextStatus: BankOfferStep,
         options?: BankPaymentOfferResponseOptions,
       ) =>
         (await commands

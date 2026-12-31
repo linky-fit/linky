@@ -2,9 +2,10 @@ import {
   BankOfferDraft,
   ClientId,
   isOffererBankPaymentOfferStatus,
+  isTimedBankOfferStep,
   isUnixSeconds,
   type BankOfferId,
-  type BankOfferStatus,
+  type BankOfferStep,
   type Pubkey,
 } from "@linky-fit/linkstr";
 import {
@@ -15,6 +16,7 @@ import {
 import { isBankPaymentOfferExpired, type BankPaymentOffer } from "./offer";
 import {
   BANK_PAYMENT_OFFER_PHASE_TTL_SEC,
+  hasBankPaymentOfferTimedPhase,
   isWholeOfferTerminalStatus,
 } from "./status";
 
@@ -79,7 +81,7 @@ export interface BankPaymentOfferResponseOptions {
 
 const maySend = (
   offer: BankPaymentOffer,
-  next: BankOfferStatus,
+  next: BankOfferStep,
   nowSec: number,
 ) => {
   const { status } = offer;
@@ -92,19 +94,22 @@ const maySend = (
           offer.bankPaidAtSec === null))
     );
   if (isWholeOfferTerminalStatus(status)) return false;
-  if (isWholeOfferTerminalStatus(next)) return true;
+  if (next === "canceled" || next === "settled") return true;
   if (next === "accepted_by_other")
     return status === "offered" || status === "accepted";
   if (isBankPaymentOfferExpired(offer, offer.createdAtSec, nowSec))
     return false;
   if (next === "bank_details_sent")
     return status === "accepted" || status === "bank_details_sent";
+  if (next === "extended") return hasBankPaymentOfferTimedPhase(status);
+  // Repeating the invitation extends it, also for a payer who accepted.
+  if (next === "offered") return status === "offered" || status === "accepted";
   return status === "offered";
 };
 
 export const bankPaymentOfferResponseDraft = (
   offer: BankPaymentOffer,
-  nextStatus: BankOfferStatus,
+  nextStatus: BankOfferStep,
   me: Pubkey,
   nowSec: number,
   options: BankPaymentOfferResponseOptions = {},
@@ -120,7 +125,7 @@ export const bankPaymentOfferResponseDraft = (
   const sentAt = nowSec;
   if (!isUnixSeconds(sentAt)) return null;
   const details = nextStatus === "bank_details_sent";
-  const timed = details || nextStatus === "offered";
+  const timed = isTimedBankOfferStep(nextStatus);
   const expires =
     options.expiresAtSec ??
     (offer.status === nextStatus

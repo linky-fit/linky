@@ -2,6 +2,7 @@ import {
   BankOfferId,
   isOffererBankPaymentOfferStatus,
   type BankOfferInboxEvent,
+  type BankOfferStatus,
   type Pubkey,
 } from "@linky-fit/linkstr";
 import { isBankPaymentOfferCurrency } from "../bankQr/bankPayment";
@@ -11,7 +12,10 @@ import {
   findBankPaymentOffer,
   type BankPaymentOffer,
 } from "./offer";
-import { isWholeOfferTerminalStatus } from "./status";
+import {
+  hasBankPaymentOfferTimedPhase,
+  isWholeOfferTerminalStatus,
+} from "./status";
 
 export interface BankPaymentOfferState {
   offers: readonly BankPaymentOffer[];
@@ -59,6 +63,7 @@ const needsHistory = (
   switch (event.status) {
     case "accepted":
     case "declined":
+    case "extended":
       return !known;
     case "bank_details_sent":
       return !ownOffer && !known?.acceptedAtSec;
@@ -71,18 +76,19 @@ const needsHistory = (
 
 const advance = (
   known: BankPaymentOffer | null,
-  event: BankOfferInboxEvent,
+  status: BankOfferStatus,
+  expiresAtSec: number | null,
 ) => {
   if (!known) return true;
   if (isWholeOfferTerminalStatus(known.status)) return false;
-  if (isWholeOfferTerminalStatus(event.status)) return true;
-  switch (event.status) {
+  if (isWholeOfferTerminalStatus(status)) return true;
+  switch (status) {
     case "offered":
     case "bank_details_sent":
-      if (event.status === known.status)
-        return (event.expiresAtSec ?? 0) > (known.expiresAtSec ?? 0);
+      if (status === known.status)
+        return (expiresAtSec ?? 0) > (known.expiresAtSec ?? 0);
       return (
-        event.status === "bank_details_sent" &&
+        status === "bank_details_sent" &&
         (known.status === "accepted" || known.status === "offered")
       );
     case "accepted_by_other":
@@ -114,7 +120,8 @@ const merge = (
       spdPayload = event.spdPayload;
     else if (event._tag === "OwnBankOfferSnapshotConfirmed") return null;
   }
-  const advances = advance(known, event);
+  const phase = status === "extended" ? null : status;
+  const advances = phase !== null && advance(known, phase, event.expiresAtSec);
   const acceptedAtSec =
     known?.acceptedAtSec ?? (status === "accepted" ? sentAt : null);
   const bankDetailsSentAtSec =
@@ -122,23 +129,22 @@ const merge = (
     (status === "bank_details_sent" ? sentAt : null);
   const bankPaidAtSec =
     known?.bankPaidAtSec ?? (status === "bank_paid" ? sentAt : null);
-  const current = advances ? status : known?.status;
+  const current = advances ? phase : known?.status;
   if (!current) return null;
-  const extendsInvitation =
-    status === "offered" &&
-    current === "accepted" &&
-    (event.expiresAtSec ?? 0) > (known?.expiresAtSec ?? 0);
+  // The greatest deadline wins, so an extension counts in whatever order it arrives.
+  const knownExpiresAtSec = known?.expiresAtSec ?? null;
+  const expiresAtSec = hasBankPaymentOfferTimedPhase(current)
+    ? Math.max(knownExpiresAtSec ?? 0, event.expiresAtSec ?? 0) || null
+    : null;
   if (
     !advances &&
-    !extendsInvitation &&
+    expiresAtSec === knownExpiresAtSec &&
     known?.acceptedAtSec === acceptedAtSec &&
     known?.bankDetailsSentAtSec === bankDetailsSentAtSec &&
     known?.bankPaidAtSec === bankPaidAtSec
   )
     return null;
   const amountText = event.fiatAmount + " " + currency;
-  const inheritsDeadline =
-    !extendsInvitation && (!advances || current === "accepted");
   const info = {
     offerId,
     offererPublicKey: event.offerer,
@@ -153,9 +159,7 @@ const merge = (
     statusUpdatedAtSec: advances
       ? sentAt
       : (known?.statusUpdatedAtSec ?? sentAt),
-    expiresAtSec: inheritsDeadline
-      ? (known?.expiresAtSec ?? null)
-      : event.expiresAtSec,
+    expiresAtSec,
     spdPayload,
   };
   return {
@@ -217,7 +221,9 @@ export const applyBankPaymentOfferSnapshot = (
     pending: state.pending.filter((p) => !waiting.includes(p)),
   };
   const accepted: AppliedBankPaymentOfferSnapshot[] =
-    offer.snapshotId === event.snapshotId || event.status === "bank_paid"
+    offer.snapshotId === event.snapshotId ||
+    event.status === "bank_paid" ||
+    event.status === "extended"
       ? [{ offer, event }]
       : [];
   for (const pending of waiting.sort((a, b) => a.sentAt - b.sentAt)) {

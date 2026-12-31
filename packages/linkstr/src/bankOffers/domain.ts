@@ -18,12 +18,25 @@ export const BankOfferStatus = Schema.Literals([
 ]);
 export type BankOfferStatus = typeof BankOfferStatus.Type;
 
-export const isOffererBankPaymentOfferStatus = (status: BankOfferStatus) =>
-  status !== "accepted" && status !== "declined" && status !== "bank_paid";
+/** What one message says: a new phase, or the payer moving the deadline of the current one. */
+export const BankOfferStep = Schema.Union([
+  BankOfferStatus,
+  Schema.Literal("extended"),
+]);
+export type BankOfferStep = typeof BankOfferStep.Type;
+
+export const isOffererBankPaymentOfferStatus = (step: BankOfferStep) =>
+  step !== "accepted" &&
+  step !== "declined" &&
+  step !== "bank_paid" &&
+  step !== "extended";
+
+export const isTimedBankOfferStep = (step: BankOfferStep) =>
+  step === "offered" || step === "bank_details_sent" || step === "extended";
 
 export const bankOfferTerms = {
   offerId: BankOfferId.check(Schema.isPattern(/^[a-zA-Z0-9._~-]{1,128}$/)),
-  status: BankOfferStatus,
+  status: BankOfferStep,
   amountSat: Schema.Int.check(Schema.isGreaterThan(0)),
   fiatAmount: Schema.String.check(
     Schema.isPattern(/^(?!0\.00$)(0|[1-9]\d{0,14})\.\d{2}$/),
@@ -43,5 +56,5 @@ export class BankOfferDraft extends Schema.Class<BankOfferDraft>(
   sentAt: Schema.optional(UnixSeconds),
 }) {}
 
-export const shouldPushBankOfferStatus = (status: BankOfferStatus): boolean =>
-  status !== "canceled" && status !== "settled";
+export const shouldPushBankOfferStatus = (step: BankOfferStep): boolean =>
+  step !== "canceled" && step !== "settled" && step !== "extended";

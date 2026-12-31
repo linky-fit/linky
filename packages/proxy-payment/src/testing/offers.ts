@@ -5,7 +5,7 @@ import {
   RumorId,
   UnixSeconds,
   type BankOfferInboxEvent,
-  type BankOfferStatus,
+  type BankOfferStep,
 } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 
@@ -25,7 +25,7 @@ type SnapshotFields = Omit<
 
 /** A snapshot of `offer-1` offered by `me`; `self` marks my own echoed copy. */
 export const snapshot = (
-  status: BankOfferStatus,
+  status: BankOfferStep,
   self: boolean,
   overrides: Partial<SnapshotFields> = {},
 ): BankOfferInboxEvent => {

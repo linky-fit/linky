@@ -31,7 +31,7 @@ Use the returned list for notifications. Read the updated state for actions, eve
 
 ## Respond
 
-Call `bankPaymentOfferResponseDraft(offer, nextStatus, me, nowSec, options)` on the current thread. Stop on `null`. Acceptance keeps the original deadline. A later `expiresAtSec` extends the same live phase. Extensions never overwrite a reply. Only selection includes `spdPayload`, which must match the terms. Reserve one payer durably before sending, even if the device loses connectivity. Retry only with that payer.
+Call `bankPaymentOfferResponseDraft(offer, nextStatus, me, nowSec, options)` on the current thread. Stop on `null`. Acceptance keeps the original deadline. Either side can move a live deadline with a later `expiresAtSec`: the offerer repeats `offered` (also to a payer who accepted) or `bank_details_sent`, the payer sends `extended`. The thread keeps its status and the greatest deadline, and an extension never overwrites a reply. An applied `extended` is in the returned list too; skip it if you only notify about new phases. Only selection includes `spdPayload`, which must match the terms. Reserve one payer durably before sending, even if the device loses connectivity. Retry only with that payer.
 
 Expiry ends permission to start a transfer. After selection, leave the offer open for a report or manual reconciliation. A late `bank_paid` survives cancellation without reopening the offer. Independently confirm the transfer before reimbursing. On an uncertain wallet result, check the wallet and talk to the payer. After successful reimbursement, retry only the final message.
 
