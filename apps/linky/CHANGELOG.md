@@ -14,11 +14,13 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ### en-US
 
+- Find, add and edit contacts in Settings → Address book.
 - Linky now saves your contacts’ public keys on Nostr, encrypted to your identity. You can also choose people from your Nostr lists when adding a contact.
 - Linky retries interrupted Cashu receives when the mint responds again.
 
 ### cs-CZ
 
+- V Nastavení → Adresář můžeš vyhledávat, přidávat a upravovat kontakty.
 - Linky teď ukládá veřejné klíče tvých kontaktů na Nostr zašifrované pro tvou identitu. Při přidávání kontaktu můžeš vybírat i ze svých seznamů na Nostru.
 - Jakmile mint znovu odpovídá, Linky zopakuje přerušený příjem Cashu tokenů.
 

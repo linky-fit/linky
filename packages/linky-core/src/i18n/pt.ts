@@ -993,6 +993,7 @@ export const pt = {
   contactsSelectHint: "Escolha um contato para conversar ou pagar",
   collaborationSelectHint: "Escolha como negociar com amigos",
   settingsSelectHint: "Escolha uma configuração para alterar",
+  addressBook: "Agenda de contatos",
   contactsSearchPlaceholder: "Buscar contatos",
   contactsSearchClear: "Limpar busca",
   contactsFilterRemove: "Remover filtro {filter}",

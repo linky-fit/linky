@@ -971,6 +971,7 @@ export const en = {
   contactsSelectHint: "Pick a contact to chat or pay",
   collaborationSelectHint: "Pick a way to trade with friends",
   settingsSelectHint: "Pick a setting to change",
+  addressBook: "Address book",
   contactsSearchPlaceholder: "Search contacts",
   contactsSearchClear: "Clear search",
   contactsFilterRemove: "Remove filter {filter}",

@@ -1001,6 +1001,7 @@ export const de = {
   contactsSelectHint: "Wähle einen Kontakt zum Schreiben oder Bezahlen",
   collaborationSelectHint: "Wähle, wie du mit Freunden handeln möchtest",
   settingsSelectHint: "Wähle eine Einstellung aus",
+  addressBook: "Adressbuch",
   contactsSearchPlaceholder: "Kontakte suchen",
   contactsSearchClear: "Suche löschen",
   contactsFilterRemove: "Filter {filter} entfernen",

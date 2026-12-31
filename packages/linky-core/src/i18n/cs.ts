@@ -978,6 +978,7 @@ export const cs = {
   contactsSelectHint: "Vyber kontakt, se kterým chceš psát nebo platit",
   collaborationSelectHint: "Vyber, jak chceš obchodovat s přáteli",
   settingsSelectHint: "Vyber nastavení, které chceš změnit",
+  addressBook: "Adresář",
   contactsSearchPlaceholder: "Vyhledat kontakt",
   contactsSearchClear: "Vymazat vyhledávání",
   contactsFilterRemove: "Zrušit filtr {filter}",

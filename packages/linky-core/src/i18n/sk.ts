@@ -980,6 +980,7 @@ export const sk = {
   contactsSelectHint: "Vyber kontakt, s ktorým chceš písať alebo platiť",
   collaborationSelectHint: "Vyber, ako chceš obchodovať s priateľmi",
   settingsSelectHint: "Vyber nastavenie, ktoré chceš zmeniť",
+  addressBook: "Adresár",
   contactsSearchPlaceholder: "Vyhľadať kontakt",
   contactsSearchClear: "Vymazať vyhľadávanie",
   contactsFilterRemove: "Zrušiť filter {filter}",

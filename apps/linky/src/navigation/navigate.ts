@@ -173,6 +173,17 @@ export const useGoBack = () => {
     (from: Route, up: Route | null = upOf(from)): void => {
       if (up === null) return;
       const stack = appStackOf(navRef.getRootState());
+      const previous = stack.at(-2);
+      if (
+        (from.kind === "contactEdit" ||
+          from.kind === "contactNew" ||
+          from.kind === "contact") &&
+        previous &&
+        stackRoutePath(previous) === routePath({ kind: "settingsContacts" })
+      ) {
+        router.back();
+        return;
+      }
       if (isTab(up.kind)) {
         openTab(up.kind, stack[0]?.name === "(tabs)");
         return;

@@ -34,6 +34,8 @@ export const useContactsNavigate = (from: Route): ContactsNavigate => {
           : push;
       switch (destination.kind) {
         case "contacts":
+          goBack(from, destination);
+          return;
         case "profile":
           openTab(destination.kind);
           return;
