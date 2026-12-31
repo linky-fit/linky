@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import type { NoRelayReachable, RecipientNotReached } from "../domain/errors";
+import type { PeerSendError } from "../domain/errors";
 import { makeWrapSendContext, sendToPeer } from "../internal/wrapSend";
 import type { PeerSendOptions } from "../internal/wrapSend";
 import { encodeReactionRumor, encodeRetractionRumor } from "./codec";
@@ -19,10 +19,7 @@ export class Reactions extends Context.Service<Reactions>()(
       const react = (
         draft: ReactionDraft,
         options?: PeerSendOptions,
-      ): Effect.Effect<
-        ReactionReceipt,
-        RecipientNotReached | NoRelayReachable
-      > =>
+      ): Effect.Effect<ReactionReceipt, PeerSendError> =>
         sendToPeer(context, "reactions.react", draft, {
           onAccepted: options?.onAccepted,
           encode: encodeReactionRumor,
@@ -32,10 +29,7 @@ export class Reactions extends Context.Service<Reactions>()(
       const retract = (
         draft: RetractionDraft,
         options?: PeerSendOptions,
-      ): Effect.Effect<
-        RetractionReceipt,
-        RecipientNotReached | NoRelayReachable
-      > =>
+      ): Effect.Effect<RetractionReceipt, PeerSendError> =>
         sendToPeer(context, "reactions.retract", draft, {
           onAccepted: options?.onAccepted,
           encode: encodeRetractionRumor,

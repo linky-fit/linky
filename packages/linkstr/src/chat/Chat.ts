@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Schema } from "effect";
-import type { NoRelayReachable, RecipientNotReached } from "../domain/errors";
+import type { PeerSendError } from "../domain/errors";
 import type { Pubkey } from "../domain/primitives";
 import { decodeNprofile } from "../identity/codec";
 import { allowedPeerRelay } from "../relayLists/peer";
@@ -44,10 +44,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
     const sendText = (
       draft: TextMessageDraft,
       options?: PushSendOptions,
-    ): Effect.Effect<
-      ChatMessageReceipt,
-      RecipientNotReached | NoRelayReachable
-    > =>
+    ): Effect.Effect<ChatMessageReceipt, PeerSendError> =>
       sendToPeer(context, "chat.sendText", draft, {
         pushMark: options?.pushMark !== false,
         onAccepted: options?.onAccepted,
@@ -58,10 +55,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
     const sendImage = (
       draft: ImageMessageDraft,
       options?: PushSendOptions,
-    ): Effect.Effect<
-      ChatMessageReceipt,
-      RecipientNotReached | NoRelayReachable
-    > =>
+    ): Effect.Effect<ChatMessageReceipt, PeerSendError> =>
       sendToPeer(context, "chat.sendImage", draft, {
         pushMark: options?.pushMark !== false,
         onAccepted: options?.onAccepted,
@@ -86,10 +80,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
     const sendToken = (
       draft: TokenMessageDraft,
       options?: PeerSendOptions,
-    ): Effect.Effect<
-      ChatMessageReceipt,
-      RecipientNotReached | NoRelayReachable
-    > =>
+    ): Effect.Effect<ChatMessageReceipt, PeerSendError> =>
       sendToPeer(context, "chat.sendToken", draft, {
         onAccepted: options?.onAccepted,
         encode: encodeTokenMessageRumor,
@@ -108,10 +99,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
     const edit = (
       draft: EditMessageDraft,
       options?: PeerSendOptions,
-    ): Effect.Effect<
-      MessageEditReceipt,
-      RecipientNotReached | NoRelayReachable
-    > =>
+    ): Effect.Effect<MessageEditReceipt, PeerSendError> =>
       sendToPeer(context, "chat.edit", draft, {
         onAccepted: options?.onAccepted,
         encode: encodeEditRumor,
@@ -122,10 +110,7 @@ export class Chat extends Context.Service<Chat>()("linkstr/Chat", {
     const deleteMessage = (
       draft: DeleteMessageDraft,
       options?: PeerSendOptions,
-    ): Effect.Effect<
-      MessageDeletionReceipt,
-      RecipientNotReached | NoRelayReachable
-    > =>
+    ): Effect.Effect<MessageDeletionReceipt, PeerSendError> =>
       sendToPeer(context, "chat.deleteMessage", draft, {
         onAccepted: options?.onAccepted,
         encode: encodeDeletionRumor,

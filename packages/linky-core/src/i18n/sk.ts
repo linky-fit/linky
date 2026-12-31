@@ -312,6 +312,8 @@ export const sk = {
     "Počkajte, kým vypršia otvorené faktúry, vyzdvihnite prichádzajúce platby a skúste to znova.",
   deleteFunds:
     "Skontrolujte všetky mincovne, čakajúce platby, prevody, pravidelné platby a registrácie adries. Žiadne peniaze sa nepresunuli.",
+  deleteDisconnectSigner:
+    "Pred odstránením účtu odpojte podpisovú aplikáciu v Nastaveniach → Identita Nostr.",
   deleteIdentity:
     "Overte účet a najprv zálohujte a odstráňte vlastnú identitu.",
   deleteRetry:
@@ -341,6 +343,26 @@ export const sk = {
   masterKeysHide: "Skryť",
   pasteCustomNostrKeys: "Vložiť vlastnú Nostr identitu",
   switchToDefaultIdentity: "Prepnúť späť na odvodenú identitu",
+  signerTitle: "Podpisová aplikácia Nostr",
+  signerConnect: "Pripojiť podpisovú aplikáciu Nostr",
+  signerReconnect: "Znovu pripojiť aplikáciu",
+  signerDisconnect: "Odpojiť aplikáciu",
+  signerChoose: "Vyberte podpisovú aplikáciu Nostr",
+  signerMissing:
+    "Nainštalujte si aplikáciu s podporou NIP-55, napríklad Amber, a skúste to znova.",
+  signerNewWallet:
+    "Vytvorí novú peňaženku Linky s vlastným seedom. Existujúcu peňaženku najprv obnovte.",
+  signerActive:
+    "Podpisová aplikácia je pripojená na tomto zariadení. Odpojením sa vrátite k predošlej identite.",
+  signerPermissions:
+    "Vyberte dôveryhodnú aplikáciu. Povoľte a uložte všetky požadované oprávnenia na podpisovanie a šifrovanie. Nové správy sa synchronizujú s vaším účtom Linky.",
+  signerFailed:
+    "Pripojenie zlyhalo. Skontrolujte oprávnenia na podpisovanie, šifrovanie a dešifrovanie.",
+  signerUnavailable:
+    "Podpisová aplikácia nedokázala dokončiť požiadavku. Pripojte ju znova v Nastaveniach → Identita Nostr.",
+  signerLocalKeyRequired: "Táto akcia vyžaduje miestny kľúč Nostr.",
+  signerLimitations:
+    "Kľúč Nostr zostane v podpisovej aplikácii. Správy a úpravy profilu fungujú. Funkcie vyžadujúce miestny kľúč vrátane zamknutých tokenov, platieb cez priateľa, nahrávania súborov, hľadania v okolí a šifrovaných ponúk nie sú dostupné. Na prijatie čakajúcich platieb viazaných na predchádzajúcu identitu odpojte podpisovú aplikáciu.",
   copyNsec: "Kopírovať nsec",
   nostrIdentityUsingDerived: "Používate identitu vytvorenú v Linky.",
   nostrIdentityUsingCustom: "Používate vlastnú Nostr identitu.",

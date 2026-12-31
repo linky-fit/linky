@@ -27,6 +27,12 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
 };
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
+  "signer.connect":
+    "The user asked a signer to select a Nostr identity. No credentials have changed yet.",
+  "signer.identity":
+    "This device saved or removed its signer public key and will restart with the selected identity.",
+  "signer.unavailable":
+    "The signer could not complete the named NIP-55 operation. Check its remembered permissions for Linky.",
   "mintRecommendations.fetch":
     "Linky requested recent public Cashu mint reviews and any needed mint announcements from the configured read relays. It matches issuers locally and counts one rating per signing key and mint.",
   "voice.call":

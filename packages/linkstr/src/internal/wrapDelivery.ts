@@ -1,6 +1,11 @@
 import { Effect } from "effect";
 import { RelayRejection, WrapDelivery } from "../domain/delivery";
-import { NoRelayReachable, RecipientNotReached } from "../domain/errors";
+import {
+  NoRelayReachable,
+  RecipientNotReached,
+  type SignerUnavailable,
+  type PeerSendError,
+} from "../domain/errors";
 import type {
   ClientId,
   NostrSecretKey,
@@ -10,18 +15,18 @@ import type {
   WrapId,
 } from "../domain/primitives";
 import { RumorId } from "../domain/primitives";
-import type { LinkstrIdentityService } from "../services/LinkstrIdentity";
+import type { SigningIdentity } from "../services/LinkstrIdentity";
 import type {
   NostrTransportService,
   RelayPublishResult,
 } from "../services/NostrTransport";
 import type { RelayPolicyService } from "../services/RelayPolicy";
-import { wrapRumorFor } from "./giftWrap";
+import { wrapForIdentity, wrapRumorFor } from "./giftWrap";
 import type { Rumor, SignedWrapEvent } from "./nostrEvent";
 import { publishToRelays } from "./publishToRelays";
 
 export interface GiftWrapDeliveryContext {
-  readonly identity: LinkstrIdentityService;
+  readonly identity: SigningIdentity;
   readonly transport: NostrTransportService;
   readonly relayPolicy: RelayPolicyService;
 }
@@ -68,16 +73,22 @@ export const deliverRumorToRecipient = (
     readonly senderSecretKey?: NostrSecretKey;
     readonly onAccepted?: ((id: WrapId) => void) | undefined;
   },
-): Effect.Effect<WrapDelivery> =>
+): Effect.Effect<WrapDelivery, SignerUnavailable> =>
   Effect.gen(function* () {
-    const wrap = yield* Effect.sync(() =>
-      wrapRumorFor(
-        params.rumor,
-        params.senderSecretKey ?? identity.secretKey,
-        params.recipient,
-        params.pushMark === true ? { pushMarker: true } : undefined,
-      ),
-    );
+    const options = { pushMarker: params.pushMark === true };
+    const wrap = params.senderSecretKey
+      ? wrapRumorFor(
+          params.rumor,
+          params.senderSecretKey,
+          params.recipient,
+          options,
+        )
+      : yield* wrapForIdentity(
+          params.rumor,
+          identity,
+          params.recipient,
+          options,
+        );
     const { onAccepted } = params;
     return yield* publishCopy(
       transport,
@@ -117,7 +128,7 @@ export const deliverRumorToPeer = (
     readonly recipientRelays?: ReadonlyArray<RelayUrl> | undefined;
     readonly onAccepted?: Effect.Effect<void> | undefined;
   },
-): Effect.Effect<DeliveredCopies, RecipientNotReached | NoRelayReachable> =>
+): Effect.Effect<DeliveredCopies, PeerSendError> =>
   Effect.gen(function* () {
     const { clientId, peer, pushMarkRecipientCopy, rumor, sentAt } = params;
     const relays = relayPolicy.dmRelays ?? relayPolicy.writeRelays;
@@ -125,17 +136,10 @@ export const deliverRumorToPeer = (
       ? (params.recipientRelays ?? [])
       : [...new Set([...relays, ...(params.recipientRelays ?? [])])];
     const [selfWrap, recipientWrap] = yield* Effect.all([
-      Effect.sync(() =>
-        wrapRumorFor(rumor, identity.secretKey, identity.pubkey),
-      ),
-      Effect.sync(() =>
-        wrapRumorFor(
-          rumor,
-          identity.secretKey,
-          peer,
-          pushMarkRecipientCopy === true ? { pushMarker: true } : undefined,
-        ),
-      ),
+      wrapForIdentity(rumor, identity, identity.pubkey),
+      wrapForIdentity(rumor, identity, peer, {
+        pushMarker: pushMarkRecipientCopy === true,
+      }),
     ]);
 
     const fail = (copies: DeliveredCopies) => {

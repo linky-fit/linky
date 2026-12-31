@@ -7,9 +7,22 @@ export interface LinkstrIdentityService {
   readonly secretKey: NostrSecretKey;
 }
 
+/** Returns a signature for the exact serialized event, and NIP-44 v2 payloads. */
+export interface ExternalSigner {
+  readonly pubkey: Pubkey;
+  readonly signEvent: (eventJson: string) => Promise<string>;
+  readonly encrypt: (peer: Pubkey, plaintext: string) => Promise<string>;
+  readonly decrypt: (peer: Pubkey, ciphertext: string) => Promise<string>;
+}
+
+export type SigningIdentity = LinkstrIdentityService | ExternalSigner;
+export type SigningCredentials =
+  | { readonly secretKey: NostrSecretKey; readonly signer?: never }
+  | { readonly signer: ExternalSigner; readonly secretKey?: never };
+
 export class LinkstrIdentity extends Context.Service<
   LinkstrIdentity,
-  LinkstrIdentityService
+  SigningIdentity
 >()("linkstr/LinkstrIdentity") {
   static fromSecretKey(
     secretKey: NostrSecretKey,

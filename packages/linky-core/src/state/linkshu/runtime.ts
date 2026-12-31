@@ -11,7 +11,7 @@ import { Atom } from "effect/reactivity";
 import { linkshuAppInspector } from "../../inspector/linkshuInspector";
 import { resolveLinkshuSeed } from "../../lib/resolveLinkshuSeed";
 import { platformAtom } from "../platform";
-import { sessionAtom, sessionSecrets } from "../session/session";
+import { sessionAtom, currentNsecAtom } from "../session/session";
 import { walletRepositoryAtom } from "../session/store";
 import { WalletOpQueue, walletOpsAtom } from "../wallet/opQueue";
 
@@ -114,9 +114,7 @@ export const linkshuRuntimeAtom = Atom.keepAlive(
         return Layer.fresh(
           Layer.mergeAll(
             WalletScope.layer,
-            NostrKeyOptions.layer(
-              sessionSecrets(get.once(sessionAtom))?.nsec ?? null,
-            ),
+            NostrKeyOptions.layer(get.once(currentNsecAtom)),
             Layer.succeed(WalletOpQueue, get.once(walletOpsAtom)),
           ).pipe(Layer.provideMerge(services)),
         );

@@ -94,7 +94,7 @@ const setup = async () => {
     const writes = useMessageWrites({ conversations, unknownSenders });
     const send = useSendReaction({
       appendLocalNostrReaction: writes.appendLocalNostrReaction,
-      currentNsec: nip19.nsecEncode(createSecretKey(1)),
+      currentPubkey: ME,
       readStoredReactions: writes.readStoredReactions,
       removeNostrReaction: writes.removeNostrReaction,
       route: { kind: "chat" },

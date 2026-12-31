@@ -1,6 +1,9 @@
 import { reportAppLog } from "@linky-fit/linky-core/inspector/appLog";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { currentNsecAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  sessionSecrets,
+  sessionAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { LocalizedError } from "@linky-fit/linky-core/utils/localizedError";
 import { getUnknownErrorMessage } from "@linky-fit/linky-core/utils/unknown";
 import type { AtomRegistry } from "effect/reactivity";
@@ -46,8 +49,8 @@ export const signOut = async (
   if (!(await stopBeaconBeforeIdentityChange(kv)))
     throw new LocalizedError("beaconNotStopped");
   clearBeaconDeviceState();
-  const nsec = registry.get(currentNsecAtom);
-  if (nsec !== null) await forgetPushRegistration(nsec);
+  const nsec = sessionSecrets(registry.get(sessionAtom))?.nsec;
+  if (nsec) await forgetPushRegistration(nsec);
   try {
     await wipeDeviceData(registry);
   } catch (error) {

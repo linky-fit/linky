@@ -23,6 +23,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useCopyText } from "../../contacts/clipboard";
 import { AppScreen } from "../../navigation/AppScreen";
 import { IdentityProfileChoiceSheet } from "./IdentityProfileChoiceSheet";
+import { SignerPicker } from "./SignerPicker";
+import { supportsSigner } from "../../platform/nip55";
 import { useIdentitySwitch } from "./useIdentitySwitch";
 
 interface IdentityPreview {
@@ -137,12 +139,15 @@ export function NostrIdentityScreen() {
   const npub = useAtomValue(currentNpubAtom) ?? "";
   const profile = useEffectiveProfile();
   const identity = useIdentitySwitch();
+  const external = identity.signer !== null;
   const isCustom = identity.source === "custom";
   const nsecAction = useArmedAction(t("sensitiveActionArmedHint"));
   const derivedAction = useArmedAction(t("defaultIdentityArmedHint"));
   const removeAction = useArmedAction(t("deleteArmedHint"));
   const other = isCustom ? identity.derived : identity.attached;
-  const otherPreview = useIdentityPreview(other?.npub ?? null);
+  const otherPreview = useIdentityPreview(
+    external ? null : (other?.npub ?? null),
+  );
   const copyNsec = async () => {
     if (!identity.currentNsec) return;
     const copied = await Clipboard.setStringAsync(identity.currentNsec).catch(
@@ -155,7 +160,11 @@ export function NostrIdentityScreen() {
       <Stack gap="$lg">
         <Text color="$colorSubtle">
           {t(
-            isCustom ? "nostrIdentityUsingCustom" : "nostrIdentityUsingDerived",
+            external
+              ? "signerActive"
+              : isCustom
+                ? "nostrIdentityUsingCustom"
+                : "nostrIdentityUsingDerived",
           )}
         </Text>
         <Card
@@ -167,9 +176,11 @@ export function NostrIdentityScreen() {
           <Row gap="$sm" alignItems="center">
             <Text variant="label" color="$colorMuted" flex={1}>
               {t(
-                isCustom
-                  ? "nostrIdentityCustomTitle"
-                  : "nostrIdentityDerivedTitle",
+                external
+                  ? "signerTitle"
+                  : isCustom
+                    ? "nostrIdentityCustomTitle"
+                    : "nostrIdentityDerivedTitle",
               )}
             </Text>
             <Pill size="sm" tone="accent" label={t("nostrIdentityInUse")} />
@@ -182,98 +193,127 @@ export function NostrIdentityScreen() {
               pictureUrl: profile.effectiveProfilePicture,
             }}
             actions={
-              <Button
-                size="sm"
-                variant={nsecAction.armed ? "danger" : "ghost"}
-                icon="KeyRound"
-                testID="copy-nostr-keys"
-                disabled={!identity.currentNsec}
-                onPress={() => nsecAction.confirm(() => void copyNsec())}
-              >
-                {t("copyNsec")}
-              </Button>
+              external ? null : (
+                <Button
+                  size="sm"
+                  variant={nsecAction.armed ? "danger" : "ghost"}
+                  icon="KeyRound"
+                  testID="copy-nostr-keys"
+                  disabled={!identity.currentNsec}
+                  onPress={() => nsecAction.confirm(() => void copyNsec())}
+                >
+                  {t("copyNsec")}
+                </Button>
+              )
             }
           />
         </Card>
 
-        <Card gap="$md" padding="$md" testID="nostr-identity-other">
-          <Text variant="label" color="$colorMuted">
-            {t(
-              isCustom
-                ? "nostrIdentityDerivedTitle"
-                : "nostrIdentityCustomTitle",
-            )}
-          </Text>
-          {isCustom && otherPreview ? (
-            <IdentityHeader
-              preview={otherPreview}
-              actions={
-                <Button
-                  size="sm"
-                  variant={derivedAction.armed ? "danger" : "secondary"}
-                  icon="Repeat"
-                  testID="switch-to-derived-identity"
-                  disabled={
-                    identity.busy ||
-                    identity.derived === null ||
-                    identity.derived.nsec === identity.currentNsec
-                  }
-                  onPress={() =>
-                    derivedAction.confirm(() => void identity.switchToDerived())
-                  }
-                >
-                  {t("switchToDefaultIdentity")}
-                </Button>
-              }
+        {supportsSigner || external ? (
+          <Card gap="$md" padding="$md">
+            <Text variant="caption" color="$colorMuted">
+              {t("signerLimitations")}
+            </Text>
+            <SignerPicker
+              reconnect={external}
+              disabled={identity.busy || !identity.hasSeed}
+              onSelect={identity.changeSigner}
             />
-          ) : otherPreview ? (
-            <IdentityHeader
-              preview={otherPreview}
-              actions={
-                <Row gap="$sm" flexWrap="wrap">
+            {external ? (
+              <Button
+                variant="ghost"
+                disabled={identity.busy}
+                onPress={() => void identity.changeSigner(null)}
+              >
+                {t("signerDisconnect")}
+              </Button>
+            ) : null}
+          </Card>
+        ) : null}
+        {external ? null : (
+          <Card gap="$md" padding="$md" testID="nostr-identity-other">
+            <Text variant="label" color="$colorMuted">
+              {t(
+                isCustom
+                  ? "nostrIdentityDerivedTitle"
+                  : "nostrIdentityCustomTitle",
+              )}
+            </Text>
+            {isCustom && otherPreview ? (
+              <IdentityHeader
+                preview={otherPreview}
+                actions={
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant={derivedAction.armed ? "danger" : "secondary"}
                     icon="Repeat"
-                    testID="switch-to-attached-identity"
-                    disabled={identity.busy}
-                    onPress={() => void identity.switchToAttached()}
-                  >
-                    {t("nostrIdentitySwitchTo")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={removeAction.armed ? "danger" : "ghost"}
-                    icon="Trash2"
-                    testID="remove-attached-identity"
+                    testID="switch-to-derived-identity"
+                    disabled={
+                      identity.busy ||
+                      identity.derived === null ||
+                      identity.derived.nsec === identity.currentNsec
+                    }
                     onPress={() =>
-                      removeAction.confirm(() => void identity.removeAttached())
+                      derivedAction.confirm(
+                        () => void identity.switchToDerived(),
+                      )
                     }
                   >
-                    {t("nostrIdentityRemove")}
+                    {t("switchToDefaultIdentity")}
                   </Button>
-                </Row>
-              }
-            />
-          ) : (
-            <>
-              <Text variant="caption" color="$colorMuted">
-                {t("nostrIdentityCustomHint")}
-              </Text>
-              <Button
-                variant="secondary"
-                icon="ClipboardPaste"
-                testID="paste-nostr-keys"
-                disabled={
-                  identity.busy || !identity.currentNsec || !identity.hasSeed
                 }
-                onPress={() => void identity.pasteCustomIdentity()}
-              >
-                {t("pasteCustomNostrKeys")}
-              </Button>
-            </>
-          )}
-        </Card>
+              />
+            ) : otherPreview ? (
+              <IdentityHeader
+                preview={otherPreview}
+                actions={
+                  <Row gap="$sm" flexWrap="wrap">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="Repeat"
+                      testID="switch-to-attached-identity"
+                      disabled={identity.busy}
+                      onPress={() => void identity.switchToAttached()}
+                    >
+                      {t("nostrIdentitySwitchTo")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={removeAction.armed ? "danger" : "ghost"}
+                      icon="Trash2"
+                      testID="remove-attached-identity"
+                      onPress={() =>
+                        removeAction.confirm(
+                          () => void identity.removeAttached(),
+                        )
+                      }
+                    >
+                      {t("nostrIdentityRemove")}
+                    </Button>
+                  </Row>
+                }
+              />
+            ) : (
+              <>
+                <Text variant="caption" color="$colorMuted">
+                  {t("nostrIdentityCustomHint")}
+                </Text>
+                <Button
+                  variant="secondary"
+                  icon="ClipboardPaste"
+                  testID="paste-nostr-keys"
+                  disabled={
+                    identity.busy || !identity.currentNsec || !identity.hasSeed
+                  }
+                  onPress={() => void identity.pasteCustomIdentity()}
+                >
+                  {t("pasteCustomNostrKeys")}
+                </Button>
+              </>
+            )}
+          </Card>
+        )}
         {identity.pending ? (
           <IdentityProfileChoiceSheet
             pending={identity.pending}

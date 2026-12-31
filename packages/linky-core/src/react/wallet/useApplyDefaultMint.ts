@@ -11,7 +11,11 @@ import {
   npubCashSyncedMintAtom,
   updateNpubCashMint,
 } from "../../state/wallet/npubCash";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import {
+  currentNpubAtom,
+  currentNsecAtom,
+  externalSignerAtom,
+} from "../../state/session/session";
 import { usePushToast, useSetStatus, useTranslation } from "../shell";
 
 const isUrl = (value: string): boolean => {
@@ -23,10 +27,11 @@ const isUrl = (value: string): boolean => {
   }
 };
 
-/** Makes `mintUrl` the default mint, at npub.cash first; moves no funds. */
+/** Makes `mintUrl` the default mint, updating npub.cash first for local keys; moves no funds. */
 export const useApplyDefaultMint = (serverUrl: string) => {
   const registry = React.useContext(RegistryContext);
   const currentNpub = useAtomValue(currentNpubAtom);
+  const signer = useAtomValue(externalSignerAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
   const { setDefaultMint } = useAtomSuspense(defaultMintCommandsAtom).value;
   const pushToast = usePushToast();
@@ -41,12 +46,13 @@ export const useApplyDefaultMint = (serverUrl: string) => {
       }
       try {
         setStatus(t("mintUpdating"));
-        await updateNpubCashMint({
-          currentNpub,
-          currentNsec,
-          mint: cleaned,
-          serverUrl,
-        });
+        if (!signer)
+          await updateNpubCashMint({
+            currentNpub,
+            currentNsec,
+            mint: cleaned,
+            serverUrl,
+          });
       } catch (error) {
         pushToast(
           String(error ?? "").includes("Missing nsec")
@@ -56,7 +62,7 @@ export const useApplyDefaultMint = (serverUrl: string) => {
         setStatus(null);
         return false;
       }
-      registry.set(npubCashSyncedMintAtom, cleaned);
+      if (!signer) registry.set(npubCashSyncedMintAtom, cleaned);
       if (isMintDeleted(registry.get(mintInfoRowsAtom), cleaned)) {
         registry.update(mintInfoRowsAtom, (rows) =>
           rows.filter((row) => normalizeMintUrl(row.url) !== cleaned),
@@ -76,6 +82,7 @@ export const useApplyDefaultMint = (serverUrl: string) => {
       pushToast,
       registry,
       serverUrl,
+      signer,
       setDefaultMint,
       setStatus,
       t,

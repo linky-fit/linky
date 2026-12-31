@@ -165,7 +165,7 @@ export function WalletSync({ active }: { readonly active: boolean }) {
   const { allowTestMints } = useAllowTestMints();
   const currentNpub = useAtomValue(currentNpubAtom);
   const currentNsec = useAtomValue(currentNsecAtom);
-  const networkEnabled = Boolean(currentNsec) && ready;
+  const networkEnabled = Boolean(currentNpub) && ready;
   const commands = useLinkshuCommands();
   // Network work gets its command only while ready; a resumer handed it again runs again.
   const readyCommands = ready ? commands : null;

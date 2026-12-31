@@ -137,7 +137,7 @@ const Probe = ({ storage }: ProbeProps) => {
     applyGroupMessage: () => NO_WRITE,
     applyBankPaymentOfferSnapshot: offers.applyBankPaymentOfferSnapshot,
     contacts: [],
-    currentNsec: nsec,
+    myPubkey: offerer.pubkey,
     enabled: true,
     formatDisplayedAmountText: String,
     getPeerSeenWindow: () => null,

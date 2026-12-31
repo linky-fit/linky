@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import type { WrapNotDelivered } from "../domain/errors";
+import type { SingleSendError } from "../domain/errors";
 import { freshClientId } from "../internal/operations";
 import { nowSeconds } from "../internal/time";
 import { makeWrapSendContext, sendToRecipient } from "../internal/wrapSend";
@@ -14,7 +14,7 @@ export class PaymentNotices extends Context.Service<PaymentNotices>()(
 
       const send = (
         draft: PaymentNoticeDraft,
-      ): Effect.Effect<PaymentNoticeReceipt, WrapNotDelivered> =>
+      ): Effect.Effect<PaymentNoticeReceipt, SingleSendError> =>
         Effect.gen(function* () {
           const clientId = draft.clientId ?? (yield* freshClientId);
           const sentAt = yield* nowSeconds;

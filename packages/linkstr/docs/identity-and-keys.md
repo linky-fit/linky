@@ -28,7 +28,7 @@ On devices where JavaScript signing is slow, install a trusted local BIP-340 imp
 
 ## `LinkstrIdentity`
 
-The service every signing and unwrapping path reads: `{ pubkey, secretKey }`. Build it with `LinkstrIdentity.fromSecretKey(secretKey)`; `linkstrServices`, `runLinkstr` and the React runtime do this for you from `config.secretKey`.
+Every signing and unwrapping path reads the identity from this service. Supply either `secretKey` or `signer` to `linkstrServices`, `runLinkstr`, `makeLinkstrRuntime` or the React runtime. For a local layer you can also call `LinkstrIdentity.fromSecretKey(secretKey)`. Only local identities expose `secretKey`.
 
 ```ts
 import { Effect } from "effect";
@@ -40,3 +40,11 @@ const whoAmI = Effect.map(LinkstrIdentity, (identity) => identity.pubkey);
 Read `pubkey` from it when you need "me" (for example to tell an own echo from a peer fact). Do not copy `secretKey` anywhere else, and never put it, an nsec or seed words into logs or inspector events ([diagnostics.md](./diagnostics.md#what-the-inspector-never-contains)).
 
 Identity is fixed for the lifetime of a runtime. To switch accounts, build a new runtime: `runLinkstr` does that per call, and linkstr-react rebuilds when `linkstrConfigAtom` changes ([react.md](./react.md#identity-switches)). The outbox refuses jobs stored under another pubkey ([outbox.md](./outbox.md#retry-and-ordering)).
+
+## External signers
+
+Bind an `ExternalSigner` to one validated public key. Its signing callback takes serialized event JSON and returns the hex signature. The other callbacks encrypt and decrypt NIP-44 v2 with the peer key provided. Reject refused requests without including the payload in the error. The signer is trusted with plaintext.
+
+Before activating the identity, await `checkExternalSigner(signer)`. It round-trips a random value to self and signs a seal without contacting relays. Keep the previous identity on failure. `signExternal(signer, template)` validates the signature against the requested event and key before returning the signed event. A refusal or invalid signature rejects the promise. A failed wrap returns `SignerUnavailable`. Restore access to the same signer and the outbox will retry queued sends. For direct publishes, restore access before retrying. Plain event and mute list callbacks that reject fail the operation as a defect.
+
+Gift wraps, plain events, relay authentication and private mute lists use the signer. An unavailable signer holds the inbox cursor for that open. Reopen after restoring access to replay unhandled wraps. Use a local identity for [listings](./listings.md), which need shared key derivation, or to serve [Nostr Connect](./nostr-connect.md) login requests.

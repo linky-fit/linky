@@ -110,6 +110,13 @@ export class NostrConnect extends Context.Service<NostrConnect>()(
         | NostrConnectRequestRefused
         | NostrConnectTimedOut
       > => {
+        if (!("secretKey" in identity))
+          return Effect.fail(
+            new NostrConnectRequestRefused({
+              method: "connect",
+              reason: "Requires a local key",
+            }),
+          );
         const channel = openNostrConnectChannel(identity, request.clientPubkey);
         const published: Array<EventId> = [];
         const receipt = (

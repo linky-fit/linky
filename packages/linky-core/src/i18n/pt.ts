@@ -319,6 +319,8 @@ export const pt = {
     "Aguarde as faturas em aberto expirarem, resgate os pagamentos recebidos e tente de novo.",
   deleteFunds:
     "Confira todas as casas da moeda, pagamentos pendentes, transferências, agendamentos e pedidos de endereço. Nenhum dinheiro foi movido.",
+  deleteDisconnectSigner:
+    "Desconecte o assinador em Configurações → Identidade Nostr antes de excluir sua conta.",
   deleteIdentity:
     "Confira a conta, faça backup e remova qualquer identidade personalizada primeiro.",
   deleteRetry:
@@ -348,6 +350,26 @@ export const pt = {
   masterKeysHide: "Ocultar",
   pasteCustomNostrKeys: "Colar uma identidade Nostr própria",
   switchToDefaultIdentity: "Voltar à identidade derivada",
+  signerTitle: "Assinador Nostr",
+  signerConnect: "Conectar um assinador Nostr",
+  signerReconnect: "Reconectar assinador",
+  signerDisconnect: "Desconectar assinador",
+  signerChoose: "Escolha um assinador Nostr",
+  signerMissing:
+    "Instale um assinador compatível com NIP-55, como o Amber, e tente novamente.",
+  signerNewWallet:
+    "Cria uma nova carteira Linky com sua própria semente de recuperação. Para recuperar uma carteira existente, restaure-a primeiro.",
+  signerActive:
+    "O assinador está conectado neste dispositivo. Desconecte para usar a identidade anterior.",
+  signerPermissions:
+    "Escolha um aplicativo de confiança. Aprove e salve todas as permissões solicitadas para assinatura e criptografia. As novas mensagens são sincronizadas com sua conta Linky.",
+  signerFailed:
+    "Não foi possível conectar. Verifique as permissões para assinar, criptografar e descriptografar.",
+  signerUnavailable:
+    "O assinador não concluiu a solicitação. Reconecte em Configurações → Identidade Nostr.",
+  signerLocalKeyRequired: "Esta ação exige uma chave Nostr local.",
+  signerLimitations:
+    "Sua chave Nostr fica no assinador. Mensagens e edições de perfil funcionam. Recursos que exigem uma chave local, como tokens bloqueados, pagamento com um amigo, envio de arquivos, descoberta por proximidade e anúncios criptografados, ficam indisponíveis. Desconecte o assinador para receber faturas pendentes vinculadas à identidade anterior.",
   copyNsec: "Copiar nsec",
   nostrIdentityUsingDerived: "Você está usando a identidade criada no Linky.",
   nostrIdentityUsingCustom: "Você está usando sua própria identidade Nostr.",
