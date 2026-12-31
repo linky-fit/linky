@@ -43,6 +43,7 @@ import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { readClipboardText } from "./clipboard";
 import { ContactFields } from "./ContactFields";
 import { ContactSearchCandidateRow } from "./ContactSearchCandidateRow";
+import { NostrContacts } from "./NostrContacts";
 import { NewGroupButton } from "./NewGroupButton";
 import { useContactsNavigate } from "./useContactsNavigate";
 import { useNearbyCandidates } from "./useNearbyCandidates";
@@ -257,6 +258,16 @@ export function ContactNewScreen() {
               ) : null}
               {search.showSearchLoader ? (
                 <LoadingState label={t("contactSearching")} />
+              ) : null}
+              {!search.searchQuery ? (
+                <NostrContacts
+                  key={params.currentNpub}
+                  contacts={params.contacts}
+                  onPick={(npub) => {
+                    setForm({ ...form, npub });
+                    search.searchPasted(npub);
+                  }}
+                />
               ) : null}
               {beaconSupported ? <BeaconOffer /> : null}
               {!search.searchQuery && suggestedPeople.length > 0 ? (

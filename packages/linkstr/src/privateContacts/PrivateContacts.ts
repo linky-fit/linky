@@ -1,33 +1,65 @@
-import { Context, Effect, Layer, Semaphore } from "effect";
-import { encrypt } from "nostr-tools/nip44";
-import type { Pubkey, UnixSeconds } from "../domain/primitives";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { Context, Effect, Layer, Schema, Semaphore } from "effect";
+import { decrypt as legacyDecrypt } from "nostr-tools/nip04";
+import { decrypt, encrypt } from "nostr-tools/nip44";
+import { SomeRelaysUnanswered } from "../domain/errors";
+import { isPubkey, type Pubkey, type UnixSeconds } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
-import { firstTagValue } from "../internal/nostrEvent";
+import {
+  firstTagValue,
+  NostrTags,
+  type SignedPlainEvent,
+} from "../internal/nostrEvent";
 import { publishPlainEvent, replacementDate } from "../internal/plainDelivery";
-import { fetchPlainEvents } from "../internal/plainFetch";
+import { fetchRawEvents, toPlainEvents } from "../internal/plainFetch";
 import { nip44ConversationKey } from "../internal/secp256k1";
+import {
+  additionalWriteRelays,
+  allowedPeerRelay,
+  newest,
+  RELAY_LIST_KIND,
+} from "../relayLists/peer";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
 
-const KIND = 30000;
-const IDENTIFIER = "linky.contacts";
-// 500 p tags pad to 40 KiB in NIP-44, under a 64 KiB relay limit after base64.
+const FOLLOW_LIST = 3;
+const FOLLOW_SET = 30000;
+const decodeTags = Schema.decodeUnknownSync(Schema.fromJsonString(NostrTags));
+// 500 plain p tags pad to 40 KiB in NIP-44, below a 64 KiB relay limit after base64.
 const PER_SET = 500;
 
-const contactSets = (keys: readonly Pubkey[]) => {
-  const sets = new Map([[IDENTIFIER, keys.slice(0, PER_SET)]]);
-  for (let offset = PER_SET; offset < keys.length; offset += PER_SET) {
-    sets.set(
-      `${IDENTIFIER}:${offset / PER_SET}`,
-      keys.slice(offset, offset + PER_SET),
-    );
+export class ContactSetConflict extends Schema.TaggedError<ContactSetConflict>()(
+  "ContactSetConflict",
+  { reason: Schema.Literals(["unreadable", "public members", "too large"]) },
+) {}
+
+export interface NostrContact {
+  readonly pubkey: Pubkey;
+  readonly petname?: string;
+  readonly list: string | null;
+}
+
+const latestSets = (events: readonly SignedPlainEvent[]) => {
+  const sets = new Map<string, SignedPlainEvent>();
+  for (const event of events) {
+    if (event.kind !== FOLLOW_SET) continue;
+    const d = firstTagValue(event.tags, "d") ?? "";
+    const old = sets.get(d);
+    if (
+      !old ||
+      event.created_at > old.created_at ||
+      (event.created_at === old.created_at && event.id < old.id)
+    )
+      sets.set(d, event);
   }
   return sets;
 };
 
-/** The identity's private address book, published as NIP-51 follow sets. */
+/** The user's NIP-02 follows and NIP-51 follow sets. Only the private address book is writable. */
 export class PrivateContacts extends Context.Service<PrivateContacts>()(
   "linkstr/PrivateContacts",
   {
@@ -39,52 +71,170 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
       };
       const inspector = yield* Inspector.orNoop;
       const { identity, transport, relayPolicy } = context;
+      const owner = identity.pubkey;
+      const relays = [
+        ...new Set([...relayPolicy.readRelays, ...relayPolicy.writeRelays]),
+      ];
       const publications = Semaphore.makeUnsafe(1);
       let publishedAt: UnixSeconds | undefined;
+      const read = (kinds: number[], sources = relays) =>
+        fetchRawEvents(
+          transport,
+          sources,
+          { authors: [owner], kinds },
+          { perRelayTimeout: "4 seconds" },
+        ).pipe(
+          Effect.map(({ events, failures }) => ({
+            events: toPlainEvents(events).filter((e) => e.pubkey === owner),
+            failures,
+          })),
+        );
+      const privateTags = (event: SignedPlainEvent, key: Uint8Array) => {
+        if (!event.content) return [];
+        try {
+          return decodeTags(
+            event.content.includes("?iv=")
+              ? legacyDecrypt(identity.secretKey, owner, event.content)
+              : decrypt(event.content, key),
+          );
+        } catch {
+          return null;
+        }
+      };
 
-      /** Replace the entire set. An empty array withdraws all known members. */
-      const publish = (pubkeys: ReadonlyArray<Pubkey>) =>
+      const fetch = () =>
+        Effect.gen(function* () {
+          const { events } = yield* read([
+            FOLLOW_LIST,
+            FOLLOW_SET,
+            RELAY_LIST_KIND,
+          ]);
+          const extra = additionalWriteRelays(
+            newest(events, RELAY_LIST_KIND),
+            relays,
+          ).filter(allowedPeerRelay(relayPolicy));
+          if (extra.length) {
+            const more = yield* read([FOLLOW_LIST, FOLLOW_SET], extra).pipe(
+              Effect.catch(() => Effect.succeed({ events: [] })),
+            );
+            events.push(...more.events);
+          }
+          const key = nip44ConversationKey(identity.secretKey, owner);
+          const found = new Map<Pubkey, NostrContact>();
+          const add = (tags: NostrTags, list: string | null) => {
+            for (const [type, p, , petname] of tags) {
+              if (type !== "p" || !isPubkey(p) || p === owner || found.has(p))
+                continue;
+              found.set(p, {
+                pubkey: p,
+                list,
+                ...(petname?.trim() ? { petname: petname.trim() } : {}),
+              });
+            }
+          };
+          for (const [d, event] of latestSets(events)) {
+            if (/^(mute|mutelists|block|blocked|blocklist)$/i.test(d)) continue;
+            const tags = [...event.tags, ...(privateTags(event, key) ?? [])];
+            add(
+              tags,
+              firstTagValue(tags, "title") ||
+                firstTagValue(tags, "name") ||
+                d ||
+                null,
+            );
+          }
+          add(newest(events, FOLLOW_LIST)?.tags ?? [], null);
+          const result = Array.from(found.values());
+          yield* Effect.succeed({
+            result: { count: result.length },
+            eventIds: events.map((e) => e.id),
+          }).pipe(
+            inspectPlainOperation(inspector, "privateContacts.fetch", null),
+          );
+          return result;
+        });
+
+      const update = (
+        pubkeys: readonly Pubkey[],
+        removed: readonly Pubkey[],
+        withdraw: boolean,
+      ) =>
         publications.withPermit(
           Effect.gen(function* () {
-            const sets = contactSets(pubkeys);
-            // A different device may have published more sets. Empty the ones no longer needed.
-            const previous = yield* fetchPlainEvents(
-              transport,
-              relayPolicy.writeRelays,
-              { authors: [identity.pubkey], kinds: [KIND] },
-              { perRelayTimeout: "3 seconds" },
-            ).pipe(Effect.catch(() => Effect.succeed([])));
-            for (const event of previous) {
-              if (event.pubkey !== identity.pubkey || event.kind !== KIND)
-                continue;
-              const name = firstTagValue(event.tags, "d");
-              if (!name || !/^linky\.contacts(?::[1-9]\d*)?$/.test(name))
-                continue;
-              if (!sets.has(name)) sets.set(name, []);
+            const { events, failures } = yield* read([FOLLOW_SET]);
+            const key = nip44ConversationKey(identity.secretKey, owner);
+            // Stable on every device without reserving a common list name or advertising the app.
+            const base = bytesToHex(
+              hmac(sha256, key, utf8ToBytes("linky.contacts.v1")),
+            ).slice(0, 32);
+            const owned = Array.from(latestSets(events)).filter(
+              ([d]) =>
+                d === base ||
+                (d.startsWith(base + "-") &&
+                  /^[1-9]\d*$/.test(d.slice(base.length + 1))),
+            );
+            if (failures.length && !owned.length)
+              return yield* new SomeRelaysUnanswered({ failures });
+            const pending = new Set(pubkeys);
+            const excluded = new Set(removed);
+            const sets = new Map<
+              string,
+              { tags: NostrTags; members: NostrTags }
+            >();
+            for (const [d, event] of owned) {
+              if (event.tags.some(([tag]) => tag === "p"))
+                return yield* new ContactSetConflict({
+                  reason: "public members",
+                });
+              const tags = privateTags(event, key);
+              if (!tags)
+                return yield* new ContactSetConflict({ reason: "unreadable" });
+              const members = withdraw
+                ? []
+                : tags.filter(([tag, p]) => {
+                    if (tag !== "p" || !isPubkey(p)) return true;
+                    return pending.delete(p) || !excluded.has(p);
+                  });
+              sets.set(d, { tags: event.tags, members });
               if (!publishedAt || event.created_at > publishedAt)
                 publishedAt = event.created_at;
             }
+            let index = 0;
+            for (const p of pending) {
+              let d = index ? base + "-" + index : base;
+              while ((sets.get(d)?.members.length ?? 0) >= PER_SET)
+                d = base + "-" + ++index;
+              let set = sets.get(d);
+              if (!set) {
+                set = {
+                  tags: [
+                    ["d", d],
+                    ["title", index ? "Contacts " + (index + 1) : "Contacts"],
+                  ],
+                  members: [],
+                };
+                sets.set(d, set);
+              }
+              set.members.push(["p", p]);
+            }
             const sentAt = yield* replacementDate(publishedAt);
-            publishedAt = sentAt;
-            const key = nip44ConversationKey(
-              identity.secretKey,
-              identity.pubkey,
-            );
+            const drafts = [];
+            for (const { tags, members } of sets.values()) {
+              const plaintext = JSON.stringify(members);
+              if (utf8ToBytes(plaintext).length > 40960)
+                return yield* new ContactSetConflict({ reason: "too large" });
+              drafts.push({
+                kind: FOLLOW_SET,
+                tags,
+                content: encrypt(plaintext, key),
+              });
+            }
             const receipts = yield* Effect.forEach(
-              sets,
-              ([name, members]) =>
-                publishPlainEvent(
-                  context,
-                  {
-                    kind: KIND,
-                    tags: [["d", name]],
-                    content: encrypt(
-                      JSON.stringify(members.map((p) => ["p", p])),
-                      key,
-                    ),
-                  },
-                  sentAt,
-                ),
+              drafts,
+              (draft) =>
+                publishPlainEvent(context, draft, sentAt, () => {
+                  publishedAt = sentAt;
+                }),
               { concurrency: 4 },
             );
             return {
@@ -94,10 +244,16 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
           }).pipe(
             inspectPlainOperation(inspector, "privateContacts.publish", {
               count: pubkeys.length,
+              withdraw,
             }),
           ),
         );
-      return { publish } as const;
+      return {
+        fetch,
+        publish: (pubkeys: readonly Pubkey[], removed: readonly Pubkey[]) =>
+          update(pubkeys, removed, false),
+        withdraw: () => update([], [], true),
+      } as const;
     }),
   },
 ) {

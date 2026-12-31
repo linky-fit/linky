@@ -1106,6 +1106,9 @@ export const en = {
   contactLoadQr: "Scan contact QR",
   search: "Search",
   contactSearching: "Searching...",
+  chooseNostrContacts: "Choose from Nostr lists",
+  nostrContactsEmpty: "No new contacts found in your Nostr lists.",
+  nostrContactsFailed: "Couldn’t load your Nostr lists. Try again.",
   contactSearchLabel: "Search contact",
   contactSearchPlaceholder: "npub, NIP-05, or reserved name",
   contactSearchEmpty: "Enter who to search for.",
@@ -1408,7 +1411,6 @@ export const en = {
   decimalInput: "Decimal places",
   showProfileQrOnTilt: "Tilt to show profile",
   sendReadReceipts: "Seen receipts",
-  publishPrivateContacts: "Save encrypted contacts on Nostr",
   passOnListings: "Pass contacts' listings on",
   decimalPoint: ".",
 

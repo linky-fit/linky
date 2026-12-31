@@ -47,6 +47,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `republishOwnProfile`                                       | `Profiles.republishOwnProfile`                                                               |
 | `discoverActiveProfiles`, `searchProfiles`                  | `Profiles.discoverActiveProfiles`, `Profiles.searchProfiles` (`{ query, options? }`)         |
 | `publishRelayLists`, `fetchOwnRelayLists`, `resolveDmInbox` | `RelayLists.publishRelayLists`, `RelayLists.fetchOwnRelayLists`, `RelayLists.resolveDmInbox` |
+| `fetchNostrContacts`                                        | [`PrivateContacts.fetch`](./plain-events.md#private-contact-sets)                            |
 | `publishPrivateContacts`                                    | [`PrivateContacts.publish`](./plain-events.md#private-contact-sets)                          |
 | `publishMuteList`, `fetchOwnMuteList`                       | `MuteList.publishMuteList`, `MuteList.fetchOwnMuteList`                                      |
 | `fetchMintRecommendations`                                  | [`MintRecommendations.fetch`](./plain-events.md#cashu-mint-recommendations)                  |

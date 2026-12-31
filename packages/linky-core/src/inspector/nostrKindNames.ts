@@ -3,6 +3,7 @@
 const NOSTR_KIND_NAMES: Record<number, string> = {
   0: "profile",
   1: "note",
+  3: "follow list",
   5: "delete",
   7: "reaction",
   14: "chat message",

@@ -1115,6 +1115,10 @@ export const sk = {
   contactLoadQr: "Načítať QR kontaktu",
   search: "Vyhľadať",
   contactSearching: "Hľadám...",
+  chooseNostrContacts: "Vybrať zo zoznamov na Nostre",
+  nostrContactsEmpty: "V zoznamoch na Nostre nie sú žiadne nové kontakty.",
+  nostrContactsFailed:
+    "Zoznamy na Nostre sa nepodarilo načítať. Skús to znova.",
   contactSearchLabel: "Vyhľadať kontakt",
   contactSearchPlaceholder: "npub, NIP-05 alebo rezervované meno",
   contactSearchEmpty: "Zadajte, koho hľadať.",
@@ -1422,7 +1426,6 @@ export const sk = {
   decimalInput: "Desatinné miesta",
   showProfileQrOnTilt: "Naklonením zobraziť profil",
   sendReadReceipts: "Potvrdenia o zobrazení",
-  publishPrivateContacts: "Ukladať šifrované kontakty na Nostr",
   passOnListings: "Odovzdávať ponuky kontaktov ďalej",
   decimalPoint: ",",
 

@@ -169,9 +169,16 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
         relayLists.fetchOwnRelayLists(),
       ),
     ),
-  publishPrivateContacts: (pubkeys: ReadonlyArray<Pubkey>) =>
+  fetchNostrContacts: () =>
+    run(Effect.flatMap(PrivateContacts, (contacts) => contacts.fetch())),
+  publishPrivateContacts: (
+    pubkeys: ReadonlyArray<Pubkey>,
+    removed: ReadonlyArray<Pubkey>,
+  ) =>
     run(
-      Effect.flatMap(PrivateContacts, (contacts) => contacts.publish(pubkeys)),
+      Effect.flatMap(PrivateContacts, (contacts) =>
+        contacts.publish(pubkeys, removed),
+      ),
     ),
   publishMuteList: (
     pubkeys: ReadonlyArray<Pubkey>,

@@ -241,7 +241,7 @@ async function withdrawNostr(registry: Registry, nsec: string) {
       const profiles = yield* Profiles;
       const contacts = yield* PrivateContacts;
       const withdrawn = yield* profiles.withdrawProfileAndListings();
-      return [...withdrawn, ...(yield* contacts.publish([]))];
+      return [...withdrawn, ...(yield* contacts.withdraw())];
     }),
   );
   report(

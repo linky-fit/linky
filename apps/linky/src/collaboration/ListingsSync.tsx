@@ -42,6 +42,7 @@ function Sync({
   const recipients = useRecipientsOf(contacts.rows, ownPubkey);
   usePrivateContactsPublisher(
     ownPubkey,
+    contacts.rows ?? NO_CONTACTS,
     recipients,
     networkEnabled && muteListSettled && contacts.complete,
     contacts.isCurrent,
@@ -77,5 +78,7 @@ function Sync({
  */
 export function ListingsSync(props: ListingsSyncProps) {
   const ownPubkey = useAtomValue(currentPubkeyAtom);
-  return ownPubkey ? <Sync ownPubkey={ownPubkey} {...props} /> : null;
+  return ownPubkey ? (
+    <Sync key={ownPubkey} ownPubkey={ownPubkey} {...props} />
+  ) : null;
 }

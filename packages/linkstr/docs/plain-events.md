@@ -142,13 +142,17 @@ Two plain replaceable events with empty content: kind 10002 (NIP-65) with one `[
 
 ## Private contact sets
 
-Call `PrivateContacts.publish(pubkeys)` with the complete list of contact public keys for the signing identity. Send an empty array to withdraw the list. Each set must reach at least one write relay. On `NoRelayAcceptedEvent`, retry the full list because some sets may already have arrived.
+Call `PrivateContacts.fetch()` when the user wants to pick contacts. It looks up the signing identity on configured read and write relays and up to four additional write relays advertised by that identity via NIP-65. It combines public NIP-02 follows with public and decryptable private members of NIP-51 follow sets, including older NIP-04 lists. It verifies signatures, uses the newest version per address, skips legacy mute lists, deduplicates keys and omits the author. A missing or unreadable list can make the result incomplete. Show suggestions for confirmation and apply local blocks before offering them. A follow does not imply trust.
+
+Call `PrivateContacts.publish(pubkeys, removed)` with active keys and explicit removals. Wait for the contact store and block list to settle first. The publisher reads existing sets, keeps members added by other clients and their metadata, removes the specified keys and appends missing active keys. An active key wins over a simultaneous removal. To withdraw the entire address book, call `PrivateContacts.withdraw()`. It empties only the publisher's sets and creates nothing when there are none. Neither operation changes public follows or other sets.
 
 ### Wire format
 
-Each set is an addressable NIP-51 kind 30000 event. Its only public tag is `["d", "linky.contacts"]` for the first 500 keys, then `linky.contacts:1`, `linky.contacts:2` and so on. The identifier convention is specific to this address book. The content is the JSON array of `["p", "<hex pubkey>"]` tags encrypted to the author with NIP-44 v2. Relays see the author, identifiers, times and padded sizes. Public kind 3 follows stay unchanged.
+Each set is an addressable NIP-51 kind 30000 event with an opaque, stable `d` identifier and a `title` of Contacts. Large books use additional sets titled Contacts 2, Contacts 3 and so on. The publisher puts up to 500 new members per set. It encrypts the JSON array of `["p", "<hex pubkey>"]` tags to the author with NIP-44 v2. Relays see the author, titles, identifiers, times and padded sizes. To discover private sets, query kind 30000 by author without a `#d` restriction. No identifier is reserved for an address book.
 
-To import, verify the signature and author, take the newest event per identifier, decrypt with the author's own key and combine the sets. The publisher checks write relays for previous sets and replaces obsolete ones it finds with encrypted empty arrays. An unreachable relay can retain older copies.
+### Errors
+
+Retry after `AllRelaysUnreachable` or `SomeRelaysUnanswered`. On `NoRelayAcceptedEvent`, retry the update because some sets may already have arrived. Each published set must reach at least one write relay. Concurrent writers or offline relays can leave conflicting or stale copies. On `ContactSetConflict`, inspect the affected list in the client that edited it before trying again. The publisher refuses to rewrite an unreadable private list, a list with public members or a private payload larger than 40 KiB.
 
 ## Mute list
 

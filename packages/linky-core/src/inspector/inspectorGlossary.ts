@@ -514,8 +514,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user tapped Terms of Service in Settings to open linky.fit in a browser.",
   "settings.childSafety":
     "The user tapped Child Safety in Settings to open linky.fit in a browser.",
-  "settings.publishPrivateContacts":
-    "The user changed whether Linky saves encrypted contact public keys on Nostr.",
+  "privateContacts.fetch":
+    "Linky looked up your own Nostr follows and contact lists so you can choose whom to save.",
   "privateContacts.publish":
     "Linky sent self-encrypted contact sets to its write relays. An empty set withdraws the previous contents.",
   "settings.shareTrustedMints":

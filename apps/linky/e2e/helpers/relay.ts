@@ -288,7 +288,6 @@ export const waitForPrivateContacts = async (
         {
           authors: [author],
           kinds: [30000],
-          "#d": ["linky.contacts"],
           limit: 1,
         },
         5000,
@@ -298,7 +297,10 @@ export const waitForPrivateContacts = async (
       );
     })
     .toEqual({
-      tags: [["d", "linky.contacts"]],
+      tags: [
+        ["d", expect.stringMatching(/^[0-9a-f]{32}$/)],
+        ["title", "Contacts"],
+      ],
       plaintext: JSON.stringify(pubkeys.map((key) => ["p", key])),
     });
 };

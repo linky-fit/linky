@@ -76,17 +76,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
     const blockedRow = (on: Page) => on.getByTestId(`blocked-${hynekPubkey}`);
     await openRoute(secondPage, "contacts");
     await expect(card(secondPage)).toBeVisible({ timeout: 30_000 });
-    await test.step("a second device can withdraw and restore the encrypted contact set", async () => {
-      await waitForPrivateContacts(dave.nsec, [hynekPubkey]);
-      await openRoute(secondPage, "settings");
-      const toggle = secondPage
-        .getByTestId("settings-private-contacts")
-        .getByRole("switch");
-      await toggle.click();
-      await waitForPrivateContacts(dave.nsec, []);
-      await toggle.click();
-      await waitForPrivateContacts(dave.nsec, [hynekPubkey]);
-    });
+    await waitForPrivateContacts(dave.nsec, [hynekPubkey]);
     await openBlockedPage(secondPage);
 
     await test.step("deleting offers to block, and blocking publishes the mute list", async () => {

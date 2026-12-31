@@ -150,8 +150,6 @@ Adding a listing is `insert` with every column; editing is `update`; withdrawing
 
 `trustedMints` holds the issuers the user chose to include in the balance and use for payments. The default mint and mints explicitly accepted on payment requests also count as trusted. A balance or a cached mint alone grants no trust.
 
-`publishPrivateContacts` controls publishing the saved contacts’ public keys encrypted to the active Nostr identity. An absent value enables it. Wait for the setting to load and the contacts scope to be complete before publishing. Disabling it leaves the contact rows intact.
-
 `shareTrustedMints` controls sharing trusted mint URLs with saved contacts. An absent value enables sharing. Wait until the setting has loaded before publishing so an explicit opt-out is respected.
 
 `mintSwapRules` records an explicit choice to swap new sat payments from a particular issuer to the current default mint. A wallet without a default can record a specific trusted destination instead. Apply a rule only to a newly claimed receipt, never to existing balances. Trusting the issuer removes its rule. A missing setting enables no swaps.
