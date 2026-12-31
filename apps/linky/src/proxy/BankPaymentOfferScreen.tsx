@@ -860,6 +860,9 @@ function RequesterIntro({
   readonly status: BankOfferStatus;
   readonly t: Translate;
 }) {
+  const [before, after] = t("bankPaymentOfferRequestedBy")
+    .split("{name}")
+    .map((part) => part.trim());
   return (
     <Stack alignItems="center" gap="$sm" width="100%">
       <Avatar
@@ -867,12 +870,26 @@ function RequesterIntro({
         name={requester.name}
         uri={requester.pictureUrl ?? undefined}
       />
-      <Row gap="$sm" alignItems="center" justifyContent="center">
-        <Text variant="title" textAlign="center" flexShrink={1}>
+      {requester.unknown ? (
+        // The "?" belongs to the name, so the sentence is laid out around it.
+        <Row
+          flexWrap="wrap"
+          columnGap="$xs"
+          alignItems="center"
+          justifyContent="center"
+        >
+          {before ? <Text variant="title">{before}</Text> : null}
+          <Text variant="title" flexShrink={1}>
+            {requester.name}
+          </Text>
+          <UnknownPill />
+          {after ? <Text variant="title">{after}</Text> : null}
+        </Row>
+      ) : (
+        <Text variant="title" textAlign="center">
           {t("bankPaymentOfferRequestedBy").replace("{name}", requester.name)}
         </Text>
-        {requester.unknown ? <UnknownPill /> : null}
-      </Row>
+      )}
       <OfferAmount amount={amount} currency={currency} />
       <RecipientProgress status={status} t={t} />
     </Stack>
