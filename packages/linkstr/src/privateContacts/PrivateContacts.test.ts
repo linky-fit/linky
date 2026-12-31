@@ -25,12 +25,14 @@ const setup = () => {
   const services = linkstrServices({
     secretKey: owner.secretKey,
     transport: stubPlainTransport(published, undefined, {
-      fetch: () =>
-        offline
-          ? Effect.fail(new RelayUnreachable({ relay, detail: "offline" }))
+      fetch: (source) =>
+        offline && source !== relay
+          ? Effect.fail(
+              new RelayUnreachable({ relay: source, detail: "offline" }),
+            )
           : Effect.succeed([...published, ...remote]),
     }),
-    readRelays: [relay],
+    readRelays: [relay, RelayUrl.make("wss://other.test")],
     writeRelays: [relay],
   });
   const key = nip44.v2.utils.getConversationKey(owner.secretKey, owner.pubkey);
@@ -62,7 +64,7 @@ const setup = () => {
 it("keeps every key inside self-encrypted follow sets and clears obsolete sets on withdrawal", async () => {
   const { published, key, run } = setup();
   const peers = Array.from({ length: 550 }, () => makeIdentity().pubkey);
-  await run((c) => c.publish(peers, []));
+  await run((c) => c.publish(peers));
   expect(published).toHaveLength(2);
   await run((c) => c.withdraw());
   expect(published).toHaveLength(4);
@@ -135,14 +137,15 @@ it("reads the newest public follows and private sets with arbitrary names withou
       nip04.encrypt(owner.secretKey, owner.pubkey, JSON.stringify([["p", b]])),
     ),
   );
-  expect(await run((c) => c.fetch())).toEqual(
+  const people = await run((c) => c.fetch());
+  expect(people).toEqual(
     expect.arrayContaining([
       { pubkey: a, petname: "Robin", list: "Hiking" },
       { pubkey: b, list: "Chat-Friends" },
       { pubkey: c, list: null },
     ]),
   );
-  expect(await run((c) => c.fetch())).toHaveLength(3);
+  expect(people).toHaveLength(3);
   await run((c) => c.withdraw());
   expect(published).toHaveLength(0);
 });
@@ -151,7 +154,7 @@ it("keeps outside edits while removing a Linky contact and refuses to replace un
   const { published, remote, sign, key, run, disconnect } = setup();
   const alice = makeIdentity().pubkey;
   const bob = makeIdentity().pubkey;
-  await run((c) => c.publish([alice], []));
+  await run((c) => c.publish([alice]));
   const original = published[0]!;
   const publicTags = [...original.tags, ["image", "https://example.org/hike"]];
   const extra = [
@@ -166,7 +169,7 @@ it("keeps outside edits while removing a Linky contact and refuses to replace un
       original.created_at + 1,
     ),
   );
-  await run((c) => c.publish([], [alice]));
+  await run((c) => c.publish([], (p) => p === alice));
   expect(published[1]?.tags).toEqual(publicTags);
   expect(nip44.v2.decrypt(published[1]!.content, key)).toBe(
     JSON.stringify(extra),
@@ -174,12 +177,23 @@ it("keeps outside edits while removing a Linky contact and refuses to replace un
   remote.push(
     sign(publicTags, "unreadable", 30000, published[1]!.created_at + 1),
   );
-  expect(await run((c) => Effect.flip(c.publish([alice], [])))).toMatchObject({
+  expect(await run((c) => Effect.flip(c.publish([alice])))).toMatchObject({
     _tag: "ContactSetConflict",
   });
+  remote.push(
+    sign(
+      [...publicTags, ["p", alice]],
+      "unreadable",
+      30000,
+      published[1]!.created_at + 2,
+    ),
+  );
+  await run((c) => c.withdraw());
+  expect(published[2]?.tags).toEqual(original.tags);
+  expect(nip44.v2.decrypt(published[2]!.content, key)).toBe("[]");
   disconnect();
-  expect(await run((c) => Effect.flip(c.publish([alice], [])))).toMatchObject({
-    _tag: "AllRelaysUnreachable",
+  expect(await run((c) => Effect.flip(c.publish([alice])))).toMatchObject({
+    _tag: "SomeRelaysUnanswered",
   });
-  expect(published).toHaveLength(2);
+  expect(published).toHaveLength(3);
 });

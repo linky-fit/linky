@@ -42,7 +42,7 @@ const publishPrivateContacts = vi.hoisted(() =>
   vi.fn<
     (
       keys: readonly Pubkey[],
-      removed: readonly Pubkey[],
+      shouldRemove: (pubkey: Pubkey) => boolean,
     ) => Promise<Exit.Exit<void>>
   >(),
 );
@@ -355,6 +355,6 @@ it("backfills existing contacts only once complete", async () => {
   await act(async () => device.syncRetired());
   await advance(2_000);
   expect(publishPrivateContacts.mock.calls).toEqual([
-    [[alice, bob].sort(), []],
+    [[alice, bob].sort(), expect.any(Function)],
   ]);
 });

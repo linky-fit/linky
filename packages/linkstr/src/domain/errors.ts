@@ -71,7 +71,7 @@ export class AllRelaysUnreachable extends Schema.TaggedError<AllRelaysUnreachabl
   },
 ) {}
 
-/** A fetch that needs every relay's answer found nothing while `failures` did not answer. */
+/** Some relays did not answer and the operation needs their data. */
 export class SomeRelaysUnanswered extends Schema.TaggedError<SomeRelaysUnanswered>()(
   "SomeRelaysUnanswered",
   {

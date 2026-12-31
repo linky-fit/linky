@@ -173,11 +173,11 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     run(Effect.flatMap(PrivateContacts, (contacts) => contacts.fetch())),
   publishPrivateContacts: (
     pubkeys: ReadonlyArray<Pubkey>,
-    removed: ReadonlyArray<Pubkey>,
+    shouldRemove: (pubkey: Pubkey) => boolean,
   ) =>
     run(
       Effect.flatMap(PrivateContacts, (contacts) =>
-        contacts.publish(pubkeys, removed),
+        contacts.publish(pubkeys, shouldRemove),
       ),
     ),
   publishMuteList: (

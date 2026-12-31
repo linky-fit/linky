@@ -156,7 +156,7 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
 
       const update = (
         pubkeys: readonly Pubkey[],
-        removed: readonly Pubkey[],
+        shouldRemove: (pubkey: Pubkey) => boolean,
         withdraw: boolean,
       ) =>
         publications.withPermit(
@@ -173,15 +173,25 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
                 (d.startsWith(base + "-") &&
                   /^[1-9]\d*$/.test(d.slice(base.length + 1))),
             );
-            if (failures.length && !owned.length)
+            if (failures.length && (!withdraw || !owned.length))
               return yield* new SomeRelaysUnanswered({ failures });
             const pending = new Set(pubkeys);
-            const excluded = new Set(removed);
             const sets = new Map<
               string,
               { tags: NostrTags; members: NostrTags }
             >();
             for (const [d, event] of owned) {
+              if (!publishedAt || event.created_at > publishedAt)
+                publishedAt = event.created_at;
+              if (withdraw) {
+                sets.set(d, {
+                  tags: event.tags.filter(
+                    ([tag]) => tag === "d" || tag === "title",
+                  ),
+                  members: [],
+                });
+                continue;
+              }
               if (event.tags.some(([tag]) => tag === "p"))
                 return yield* new ContactSetConflict({
                   reason: "public members",
@@ -189,15 +199,11 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
               const tags = privateTags(event, key);
               if (!tags)
                 return yield* new ContactSetConflict({ reason: "unreadable" });
-              const members = withdraw
-                ? []
-                : tags.filter(([tag, p]) => {
-                    if (tag !== "p" || !isPubkey(p)) return true;
-                    return pending.delete(p) || !excluded.has(p);
-                  });
+              const members = tags.filter(([tag, p]) => {
+                if (tag !== "p" || !isPubkey(p)) return true;
+                return pending.delete(p) || !shouldRemove(p);
+              });
               sets.set(d, { tags: event.tags, members });
-              if (!publishedAt || event.created_at > publishedAt)
-                publishedAt = event.created_at;
             }
             let index = 0;
             for (const p of pending) {
@@ -250,9 +256,11 @@ export class PrivateContacts extends Context.Service<PrivateContacts>()(
         );
       return {
         fetch,
-        publish: (pubkeys: readonly Pubkey[], removed: readonly Pubkey[]) =>
-          update(pubkeys, removed, false),
-        withdraw: () => update([], [], true),
+        publish: (
+          pubkeys: readonly Pubkey[],
+          shouldRemove: (pubkey: Pubkey) => boolean = () => false,
+        ) => update(pubkeys, shouldRemove, false),
+        withdraw: () => update([], () => true, true),
       } as const;
     }),
   },

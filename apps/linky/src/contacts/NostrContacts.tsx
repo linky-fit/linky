@@ -4,6 +4,7 @@ import { loadCachedProfile } from "@linky-fit/linky-core/lib/profileCache";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { blockListAtom } from "@linky-fit/linky-core/state/contacts/blockList";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
+import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
 import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import {
   formatShortNpub,
@@ -55,7 +56,10 @@ export function NostrContacts({
     );
   const known = new Set(blocked);
   for (const row of contacts) {
-    const p = row.npub && !isDeletedContact(row) && parsePubkey(row.npub);
+    const p =
+      row.npub &&
+      !isDeletedContact(row) &&
+      parsePubkey(normalizeNpubIdentifier(row.npub) ?? row.npub);
     if (p) known.add(p);
   }
   const people = results.filter(({ pubkey }) => !known.has(pubkey));
