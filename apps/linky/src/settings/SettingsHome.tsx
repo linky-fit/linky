@@ -13,7 +13,11 @@ import { LANGUAGE_LABEL_KEYS } from "@linky-fit/linky-core/i18n/languageLabels";
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { usePassOnListings } from "@linky-fit/linky-core/react/collaboration/usePassOnListings";
 import { useSeenReceiptsSetting } from "@linky-fit/linky-core/react/settings/useDeviceSettings";
-import { useLoadedSetting } from "@linky-fit/linky-core/react/useLinksync";
+import { runWrite } from "@linky-fit/linky-core/lib/storeWrite";
+import {
+  useLoadedSetting,
+  useSettingsRepository,
+} from "@linky-fit/linky-core/react/useLinksync";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import { useAllowTestMints } from "@linky-fit/linky-core/react/wallet/useAllowTestMints";
 import { useDefaultMintDisplay } from "@linky-fit/linky-core/react/wallet/useDefaultMint";
@@ -127,6 +131,19 @@ function SettingsHomeBody({
     useSeenReceiptsSetting();
   const { showProfileQrOnTiltEnabled, toggleShowProfileQrOnTilt } =
     useTiltSetting(requestDeviceMotionPermission);
+  const settings = useSettingsRepository();
+  const storedContacts = useLoadedSetting("publishPrivateContacts");
+  const [publishContacts, changePublishContacts] = useSyncedValue(
+    storedContacts === undefined ? undefined : (storedContacts ?? true),
+    (enabled) => {
+      reportAppLog({
+        tag: "settings.publishPrivateContacts",
+        summary: "Changed encrypted contact publishing on Nostr",
+        payload: { enabled },
+      });
+      return runWrite(settings.set("publishPrivateContacts", enabled));
+    },
+  );
   const { setPassOnListings } = usePassOnListings();
   const storedPassOn = useLoadedSetting("passOnListings");
   const [passOnListings, changePassOnListings] = useSyncedValue(
@@ -244,6 +261,13 @@ function SettingsHomeBody({
           value={passOnListings}
           onValueChange={changePassOnListings}
           testID="settings-pass-on-listings"
+        />
+        <ToggleRow
+          icon="Lock"
+          title={t("publishPrivateContacts")}
+          value={publishContacts}
+          onValueChange={changePublishContacts}
+          testID="settings-private-contacts"
         />
         {linkRow({ kind: "settingsBlocked" }, "ShieldCheck", t("safetyTitle"), {
           testID: "settings-blocked",

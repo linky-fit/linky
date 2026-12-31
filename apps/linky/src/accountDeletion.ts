@@ -10,6 +10,7 @@ import {
 import {
   identityFromNsec,
   isPubkey,
+  PrivateContacts,
   Profiles,
   RelayLists,
   runLinkstr,
@@ -236,9 +237,12 @@ async function withdrawNostr(registry: Registry, nsec: string) {
       : bootstrap;
   const receipts = await runLinkstr(
     target,
-    Effect.flatMap(Profiles, (profiles) =>
-      profiles.withdrawProfileAndListings(),
-    ),
+    Effect.gen(function* () {
+      const profiles = yield* Profiles;
+      const contacts = yield* PrivateContacts;
+      const withdrawn = yield* profiles.withdrawProfileAndListings();
+      return [...withdrawn, ...(yield* contacts.publish([]))];
+    }),
   );
   report(
     receipts.every(

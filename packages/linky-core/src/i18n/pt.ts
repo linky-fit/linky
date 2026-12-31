@@ -311,7 +311,7 @@ export const pt = {
     "Seus contatos, mensagens e ajustes serão apagados para sempre. Esta semente não abrirá o Linky de novo. Seus endereços @linky.fit deixam de receber novos pagamentos. O nome não poderá ser reutilizado.\n\nSincronize e feche o Linky nos outros dispositivos, conclua os pagamentos e esvazie todas as casas da moeda.",
   deleteDetails: "O que permanece",
   deleteRetention:
-    "O Linky pede aos relays Nostr que removam seu perfil público, anúncios (inclusive os que você repassou) e preferência por dinheiro em espécie. Relays offline podem não receber o pedido e apps antigos podem publicar os dados novamente.\n\nGuarde a semente para o Fazole. Os registros compartilhados da carteira e as conversas com o suporte do Fazole permanecem. O Linky guarda hashes para impedir a reutilização e registros para verificar e resgatar pagamentos atrasados. Endereços de outros serviços não mudam. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
+    "O Linky pede aos relays Nostr que removam seu perfil público, anúncios (inclusive os que você repassou) e preferência por dinheiro em espécie. O Linky também envia uma lista de contatos criptografada e vazia para substituir a anterior. Relays offline podem não receber o pedido e apps antigos podem publicar os dados novamente.\n\nGuarde a semente para o Fazole. Os registros compartilhados da carteira e as conversas com o suporte do Fazole permanecem. O Linky guarda hashes para impedir a reutilização e registros para verificar e resgatar pagamentos atrasados. Endereços de outros serviços não mudam. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
   deleteType: "Digite DELETE para confirmar",
   deleteSync:
     "Aguarde a sincronização de todos os relays Evolu. Ative os relays desativados e tente novamente com armazenamento persistente.",
@@ -1433,6 +1433,7 @@ export const pt = {
   decimalInput: "Casas decimais",
   showProfileQrOnTilt: "Inclinar para mostrar o perfil",
   sendReadReceipts: "Confirmações de visualização",
+  publishPrivateContacts: "Salvar contatos criptografados no Nostr",
   passOnListings: "Repassar anúncios dos contatos",
   decimalPoint: ",",
 

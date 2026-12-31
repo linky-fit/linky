@@ -140,6 +140,16 @@ Two plain replaceable events with empty content: kind 10002 (NIP-65) with one `[
 
 `NoRelayAcceptedEvent` (publish; inspect `kind` and `results`), `AllRelaysUnreachable` (fetch), `SomeRelaysUnanswered` (inbox discovery), `NoReadRelaysConfigured`.
 
+## Private contact sets
+
+Call `PrivateContacts.publish(pubkeys)` with the complete list of contact public keys for the signing identity. Send an empty array to withdraw the list. Each set must reach at least one write relay. On `NoRelayAcceptedEvent`, retry the full list because some sets may already have arrived.
+
+### Wire format
+
+Each set is an addressable NIP-51 kind 30000 event. Its only public tag is `["d", "linky.contacts"]` for the first 500 keys, then `linky.contacts:1`, `linky.contacts:2` and so on. The identifier convention is specific to this address book. The content is the JSON array of `["p", "<hex pubkey>"]` tags encrypted to the author with NIP-44 v2. Relays see the author, identifiers, times and padded sizes. Public kind 3 follows stay unchanged.
+
+To import, verify the signature and author, take the newest event per identifier, decrypt with the author's own key and combine the sets. The publisher checks write relays for previous sets and replaces obsolete ones it finds with encrypted empty arrays. An unreachable relay can retain older copies.
+
 ## Mute list
 
 `MuteList.publishMuteList(pubkeys, { changes, replaces })` publishes your NIP-51 mute list: a kind 10000 event with one public `p` tag per blocked pubkey by default, replacing the previous list on relays. There is no draft class; pass the complete list every time, since the newest event is the list. Publish whenever the local block list changes so other clients on the same key honour it.

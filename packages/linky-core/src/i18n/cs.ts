@@ -302,7 +302,7 @@ export const cs = {
     "Kontakty, zprávy a nastavení se trvale smažou. Tímto seedem už Linky neotevřete. Vaše adresy @linky.fit přestanou přijímat nové platby. Jméno už nepůjde znovu použít.\n\nNejdřív synchronizujte a zavřete ostatní zařízení, dokončete platby a vyberte peníze ze všech mincoven.",
   deleteDetails: "Co zůstane",
   deleteRetention:
-    "Linky požádá servery Nostr o smazání veřejného profilu, inzerátů (včetně těch předaných dál) a předvolby hotovosti. Nedostupné servery nemusí žádost dostat a starší aplikace mohou údaje znovu zveřejnit.\n\nSeed si nechte pro Fazole. Sdílené záznamy peněženky a chat s podporou Fazole zůstanou. Linky uchová otisky proti opětovnému použití a záznamy pro ověření a vyzvednutí pozdních plateb. Adres u jiných služeb se smazání netýká. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
+    "Linky požádá servery Nostr o smazání veřejného profilu, inzerátů (včetně těch předaných dál) a předvolby hotovosti. Pošle také prázdný šifrovaný seznam kontaktů, který nahradí ten původní. Nedostupné servery nemusí žádost dostat a starší aplikace mohou údaje znovu zveřejnit.\n\nSeed si nechte pro Fazole. Sdílené záznamy peněženky a chat s podporou Fazole zůstanou. Linky uchová otisky proti opětovnému použití a záznamy pro ověření a vyzvednutí pozdních plateb. Adres u jiných služeb se smazání netýká. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
   deleteType: "Pro potvrzení napište DELETE",
   deleteSync:
     "Počkejte na synchronizaci všech serverů Evolu. Zapněte vypnuté servery a zkuste to znovu s trvalým úložištěm.",
@@ -1418,6 +1418,7 @@ export const cs = {
   decimalInput: "Desetinná místa",
   showProfileQrOnTilt: "Naklopením zobrazit profil",
   sendReadReceipts: "Potvrzení o zobrazení",
+  publishPrivateContacts: "Ukládat šifrované kontakty na Nostr",
   passOnListings: "Předávat nabídky",
   decimalPoint: ",",
 

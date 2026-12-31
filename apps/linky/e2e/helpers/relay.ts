@@ -274,3 +274,31 @@ export const waitForMuteListOnRelay = async (
     )
     .toBe(listed);
 };
+
+export const waitForPrivateContacts = async (
+  nsec: string,
+  pubkeys: readonly string[],
+) => {
+  const secret = nsecToSecretKey(nsec);
+  const author = getPublicKey(secret);
+  const key = nip44.v2.utils.getConversationKey(secret, author);
+  await expect
+    .poll(async () => {
+      const [set] = await queryRelay(
+        {
+          authors: [author],
+          kinds: [30000],
+          "#d": ["linky.contacts"],
+          limit: 1,
+        },
+        5000,
+      );
+      return (
+        set && { tags: set.tags, plaintext: nip44.v2.decrypt(set.content, key) }
+      );
+    })
+    .toEqual({
+      tags: [["d", "linky.contacts"]],
+      plaintext: JSON.stringify(pubkeys.map((key) => ["p", key])),
+    });
+};

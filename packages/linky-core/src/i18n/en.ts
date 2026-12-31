@@ -301,7 +301,7 @@ export const en = {
     "This permanently deletes your contacts, messages and settings. This seed won’t open Linky again. Your @linky.fit addresses stop accepting new payments. Your name can’t be reused.\n\nSync and close other devices, settle payments and empty every mint first.",
   deleteDetails: "What stays",
   deleteRetention:
-    "Linky asks Nostr relays to remove your public profile, listings (including those you passed on) and cash preference. Offline relays may miss the request and older apps may publish them again.\n\nKeep your recovery seed for Fazole. Shared wallet records and Fazole support chats remain. Linky keeps hashes to prevent reuse and records for payment verification and late claims. Other providers’ addresses are unaffected. Linky removes push registrations for this identity.\n\nRelays may purge encrypted history later, with no guaranteed deadline. Older apps, Nostr relays, mints and recipients may keep copies.",
+    "Linky asks Nostr relays to remove your public profile, listings (including those you passed on) and cash preference. It also sends an empty encrypted contact list to replace the previous one. Offline relays may miss the request and older apps may publish them again.\n\nKeep your recovery seed for Fazole. Shared wallet records and Fazole support chats remain. Linky keeps hashes to prevent reuse and records for payment verification and late claims. Other providers’ addresses are unaffected. Linky removes push registrations for this identity.\n\nRelays may purge encrypted history later, with no guaranteed deadline. Older apps, Nostr relays, mints and recipients may keep copies.",
   deleteType: "Type DELETE to confirm",
   deleteSync:
     "Wait for all Evolu relays to sync. Enable disabled relays and try again with persistent storage.",
@@ -1408,6 +1408,7 @@ export const en = {
   decimalInput: "Decimal places",
   showProfileQrOnTilt: "Tilt to show profile",
   sendReadReceipts: "Seen receipts",
+  publishPrivateContacts: "Save encrypted contacts on Nostr",
   passOnListings: "Pass contacts' listings on",
   decimalPoint: ".",
 

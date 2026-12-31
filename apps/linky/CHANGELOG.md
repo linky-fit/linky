@@ -14,10 +14,12 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 
 ### en-US
 
+- Linky now saves your contacts’ public keys on Nostr, encrypted to your identity. You can turn this off in Settings.
 - Linky retries interrupted Cashu receives when the mint responds again.
 
 ### cs-CZ
 
+- Linky teď ukládá veřejné klíče tvých kontaktů na Nostr zašifrované pro tvou identitu. V Nastavení to můžeš vypnout.
 - Jakmile mint znovu odpovídá, Linky zopakuje přerušený příjem Cashu tokenů.
 
 ## [26.12.5] - 2026-12-25

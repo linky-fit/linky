@@ -40,6 +40,7 @@ const copy = {
       {
         title: "Your contacts",
         paragraphs: [
+          "By default, Linky also saves a list of your contacts’ public keys on Nostr, encrypted to your identity. Apps with access to your private key can read it. Relays see when you update the list and its approximate size. Turn this off in Settings to replace the list with an empty one. Relays may keep older copies.",
           "Listings can reach contacts of contacts. By default, contacts see your trusted mints. Adjust sharing in Settings and Mints.",
           "Your current and future contacts can see who filed a report and which person or listing it concerns. Neither the reported person nor the Linky team receives it. Reports are encrypted and include no messages or files. Use Feedback to reach Linky.",
         ],
@@ -117,6 +118,7 @@ const copy = {
       {
         title: "Tvé kontakty",
         paragraphs: [
+          "Linky ve výchozím nastavení ukládá seznam veřejných klíčů tvých kontaktů i na Nostr. Šifruje ho pro tvou identitu. Aplikace s přístupem k tvému soukromému klíči ho mohou přečíst. Relaye vidí čas změn a přibližnou velikost seznamu. Když ukládání v Nastavení vypneš, Linky seznam nahradí prázdným. Na relayích mohou zůstat starší kopie.",
           "Inzeráty se mohou dostat až ke kontaktům tvých kontaktů. Ve výchozím nastavení kontakty vidí tvé důvěryhodné minty. Sdílení upravíš v Nastavení a v sekci Minty.",
           "Ze šifrovaného nahlášení se tvé současné i budoucí kontakty dozvědí, kdo nahlásil koho nebo který inzerát. Nahlášená osoba ani tým Linky ho nedostanou. Zprávy ani soubory se nepřikládají. Týmu Linky napiš přes Zpětnou vazbu.",
         ],
@@ -194,6 +196,7 @@ const copy = {
       {
         title: "Deine Kontakte",
         paragraphs: [
+          "Linky speichert die öffentlichen Schlüssel deiner Kontakte standardmäßig auch als Liste auf Nostr, verschlüsselt für deine Identität. Apps mit Zugriff auf deinen privaten Schlüssel können sie lesen. Relays sehen den Zeitpunkt der Änderungen und die ungefähre Größe der Liste. Schaltest du das Speichern in den Einstellungen aus, ersetzt Linky die Liste durch eine leere. Relays können ältere Kopien behalten.",
           "Angebote können auch Kontakte deiner Kontakte erreichen. Deine Kontakte sehen standardmäßig, welchen Mints du vertraust. Die Freigabe änderst du unter Einstellungen und Mints.",
           "Verschlüsselte Meldungen zeigen deinen heutigen und künftigen Kontakten, wer wen oder welches Angebot gemeldet hat. Weder die gemeldete Person noch das Linky-Team erhält die Meldung. Nachrichten und Dateien werden nicht mitgeschickt. Linky erreichst du über Feedback.",
         ],
@@ -271,6 +274,7 @@ const copy = {
       {
         title: "Tvoje kontakty",
         paragraphs: [
+          "Linky predvolene ukladá zoznam verejných kľúčov tvojich kontaktov aj na Nostr. Šifruje ho pre tvoju identitu. Aplikácie s prístupom k tvojmu súkromnému kľúču ho môžu prečítať. Relaye vidia čas zmien a približnú veľkosť zoznamu. Keď ukladanie v Nastaveniach vypneš, Linky zoznam nahradí prázdnym. Na relayoch môžu zostať staršie kópie.",
           "Inzeráty sa môžu dostať až ku kontaktom tvojich kontaktov. Tvoje kontakty predvolene vidia minty, ktorým dôveruješ. Zdieľanie upravíš v Nastaveniach a v časti Minty.",
           "Zo šifrovaného nahlásenia sa tvoje súčasné aj budúce kontakty dozvedia, kto nahlásil koho alebo ktorý inzerát. Nahlásená osoba ani tím Linky ho nedostanú. Správy ani súbory sa neprikladajú. Tímu Linky napíš cez Spätnú väzbu.",
         ],

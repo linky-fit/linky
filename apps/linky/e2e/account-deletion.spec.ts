@@ -11,6 +11,7 @@ import {
   queryRelay,
   sendDirectMessage,
   watchNostrInbox,
+  waitForPrivateContacts,
 } from "./helpers/relay";
 import { stubFiatRates, stubThirdPartyAssets } from "./helpers/network";
 
@@ -87,6 +88,7 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
     await openRoute(page, "collaboration/cash");
     await page.getByRole("radio", { name: "I have cash" }).click();
     await expect.poll(hasSlots).toBe(true);
+    await waitForPrivateContacts(account.nsec, [npubToHex(peer.npub)]);
     await sendDirectMessage(peer.nsec, account.npub, "Old message");
     await expect
       .poll(() => shardRows(page, "messages", "message"))
@@ -119,6 +121,7 @@ test("web deletion reaches a closed device and a fresh seed restore despite rela
     await empty((await restore()).page);
     expect((await ownEvents(0)).map((event) => event.content)).toEqual(["{}"]);
     expect(await hasSlots()).toBe(false);
+    await waitForPrivateContacts(account.nsec, []);
     expect(leaked).toBe(false);
   } finally {
     for (const context of contexts) await context.close();

@@ -311,7 +311,7 @@ export const de = {
     "Kontakte, Nachrichten und Einstellungen werden endgültig gelöscht. Dieser Seed öffnet Linky nie wieder. Deine @linky.fit-Adressen nehmen keine neuen Zahlungen mehr an. Der Name bleibt gesperrt.\n\nSynchronisiere und schließe Linky auf anderen Geräten, schließe Zahlungen ab und leere alle Mints.",
   deleteDetails: "Was bleibt",
   deleteRetention:
-    "Linky bittet Nostr-Relays, dein öffentliches Profil, deine Anzeigen (auch weitergegebene) und deine Bargeldpräferenz zu löschen. Offline-Relays erhalten die Anfrage möglicherweise nicht und ältere Apps können die Daten erneut veröffentlichen.\n\nBewahre den Seed für Fazole auf. Gemeinsame Wallet-Daten und Fazole-Supportchats bleiben. Linky behält Hashwerte gegen Wiederverwendung und Daten zur Prüfung und Abholung verspäteter Zahlungen. Adressen anderer Anbieter bleiben unberührt. Linky entfernt die Push-Registrierungen dieser Identität.\n\nRelays löschen den verschlüsselten Verlauf möglicherweise später, ohne garantierte Frist. Ältere Apps, Nostr-Relays, Mints und Empfänger können Kopien behalten.",
+    "Linky bittet Nostr-Relays, dein öffentliches Profil, deine Anzeigen (auch weitergegebene) und deine Bargeldpräferenz zu löschen. Linky sendet außerdem eine leere verschlüsselte Kontaktliste, um die bisherige zu ersetzen. Offline-Relays erhalten die Anfrage möglicherweise nicht und ältere Apps können die Daten erneut veröffentlichen.\n\nBewahre den Seed für Fazole auf. Gemeinsame Wallet-Daten und Fazole-Supportchats bleiben. Linky behält Hashwerte gegen Wiederverwendung und Daten zur Prüfung und Abholung verspäteter Zahlungen. Adressen anderer Anbieter bleiben unberührt. Linky entfernt die Push-Registrierungen dieser Identität.\n\nRelays löschen den verschlüsselten Verlauf möglicherweise später, ohne garantierte Frist. Ältere Apps, Nostr-Relays, Mints und Empfänger können Kopien behalten.",
   deleteType: "Zur Bestätigung DELETE eingeben",
   deleteSync:
     "Warte, bis alle Evolu-Relays synchronisiert sind. Aktiviere deaktivierte Relays und versuche es mit dauerhaftem Speicher erneut.",
@@ -1444,6 +1444,7 @@ export const de = {
   decimalInput: "Dezimalstellen",
   showProfileQrOnTilt: "Profil durch Kippen anzeigen",
   sendReadReceipts: "Gesehen-Bestätigungen",
+  publishPrivateContacts: "Kontakte verschlüsselt auf Nostr speichern",
   passOnListings: "Angebote von Kontakten weitergeben",
   decimalPoint: ",",
 

@@ -5,6 +5,7 @@ import {
   ListingCurrency,
   ListingsDocument,
   type ListingsDraft,
+  type Pubkey,
 } from "@linky-fit/linkstr";
 import { AtomRegistry, useAtomValue } from "@linky-fit/linkstr-react";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
@@ -13,6 +14,7 @@ import {
   hiddenListingIdFor,
   makeHiddenListingsRepository,
   makeListingsRepository,
+  makeSettingsRepository,
   type Mutation,
 } from "@linky-fit/linksync";
 import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
@@ -37,9 +39,12 @@ import { ListingsSync } from "./ListingsSync";
 const publishListings = vi.hoisted(() =>
   vi.fn<(draft: ListingsDraft) => Promise<Exit.Exit<void>>>(),
 );
+const publishPrivateContacts = vi.hoisted(() =>
+  vi.fn<(keys: readonly Pubkey[]) => Promise<Exit.Exit<void>>>(),
+);
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
-  useLinkstrCommands: () => ({ publishListings }),
+  useLinkstrCommands: () => ({ publishListings, publishPrivateContacts }),
 }));
 
 let hideApp = () => {};
@@ -58,6 +63,7 @@ const bob = makeIdentity().pubkey;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  publishPrivateContacts.mockReset().mockResolvedValue(Exit.void);
   publishListings.mockReset().mockResolvedValue(Exit.void);
 });
 afterEach(() => vi.useRealTimers());
@@ -334,4 +340,35 @@ it("does not hide again a listing whose hide another device removed in a retired
     "lamp",
   ]);
   expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).toBeNull();
+});
+
+it("backfills existing contacts only once complete and withdraws the set when disabled on another device", async () => {
+  const device = deviceWithGroupListing();
+  const settings = makeSettingsRepository(device.store);
+  await renderSync(device);
+  await act(async () => device.hydrate());
+  await advance(10_000);
+  expect(publishPrivateContacts).not.toHaveBeenCalled();
+  await act(async () => device.syncRetired());
+  await advance(2_000);
+  expect(publishPrivateContacts.mock.calls).toEqual([[[alice, bob].sort()]]);
+  await act(async () =>
+    Effect.runPromise(settings.set("publishPrivateContacts", false)),
+  );
+  await advance(2_000);
+  expect(publishPrivateContacts).toHaveBeenLastCalledWith([]);
+});
+
+it("never publishes existing contacts while loading a saved opt-out", async () => {
+  const device = deviceWithGroupListing();
+  Effect.runSync(
+    makeSettingsRepository(device.store).set("publishPrivateContacts", false),
+  );
+  await renderSync(device);
+  await act(async () => {
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(10_000);
+  expect(publishPrivateContacts.mock.calls.flat(2)).toEqual([]);
 });

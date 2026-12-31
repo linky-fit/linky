@@ -41,6 +41,8 @@ const settingSchemas = {
   displayCurrencies: Schema.fromJsonString(Schema.Array(Schema.String)),
   /** Whether the user passes the contacts' network listings on to their own contacts; absent means on. */
   passOnListings: Flag,
+  /** Mirror contact public keys in a self-encrypted NIP-51 set. Absent means on. */
+  publishPrivateContacts: Flag,
   /** Whether trusted mint URLs are shared with saved contacts; absent means on. */
   shareTrustedMints: Flag,
   /** Whether the user offers cash for bitcoin or wants cash for it; absent means neither. */

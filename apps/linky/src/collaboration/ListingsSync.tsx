@@ -6,6 +6,7 @@ import {
   usePeerListingsStore,
   useRecipientsOf,
 } from "@linky-fit/linky-core/react/collaboration/listingsSync";
+import { usePrivateContactsPublisher } from "@linky-fit/linky-core/react/contacts/usePrivateContactsPublisher";
 import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
 import {
   useContactsRepository,
@@ -39,6 +40,12 @@ function Sync({
   const contactsRepository = useContactsRepository();
   const contacts = useScopeRows("contacts", contactsRepository);
   const recipients = useRecipientsOf(contacts.rows, ownPubkey);
+  usePrivateContactsPublisher(
+    ownPubkey,
+    recipients,
+    networkEnabled && muteListSettled && contacts.complete,
+    contacts.isCurrent,
+  );
   const peerDocuments = usePeerListingsStore(ownPubkey);
   useListingsWatch(ownPubkey, networkEnabled ? recipients : NO_RECIPIENTS);
   useListingsPublisher(ownPubkey, recipients, {
