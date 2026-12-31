@@ -29,10 +29,7 @@ export const useAddressBook = () => {
       return !key || !excluded.has(key);
     });
     const nameOf = createContactNameFormatter(saved);
-    const collator = new Intl.Collator(lang, {
-      numeric: true,
-      sensitivity: "base",
-    });
+    const collator = new Intl.Collator(lang, { numeric: true });
     const entries = saved
       .map((contact) => {
         const npub = normalizeNpubIdentifier(contact.npub ?? "");
