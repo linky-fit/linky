@@ -5,6 +5,7 @@ import { useCalling } from "../calls/system";
 import { diagnosticsEnabled } from "@linky-fit/linky-core/diagnostics/diagnosticsLog";
 import {
   linkstrConfigAtom,
+  useAtomMount,
   useAtomSet,
   useAtomValue,
 } from "@linky-fit/linkstr-react";
@@ -15,6 +16,8 @@ import { useOwnLightningAddressClaimDriver } from "@linky-fit/linky-core/react/p
 import { useOwnProfileFromWatch } from "@linky-fit/linky-core/react/profile/useOwnProfileFromWatch";
 import { useLinkstrProfileSync } from "@linky-fit/linky-core/react/useLinkstrProfileSync";
 import {
+  useAccountHydrated,
+  useAwaitingFirstHydration,
   useContactsRepository,
   useInboxCursorsRepository,
 } from "@linky-fit/linky-core/react/useLinksync";
@@ -24,6 +27,7 @@ import {
   nostrRelayUrlsAtom,
   relayPreferencesAtom,
 } from "@linky-fit/linky-core/state/messages/relays";
+import { connectedAppsServerAtom } from "@linky-fit/linky-core/state/connectedApps/server";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { evoluAtom } from "@linky-fit/linky-core/state/session/evolu";
 import {
@@ -74,6 +78,12 @@ function ProfileSync({ enabled }: { readonly enabled: boolean }) {
   return null;
 }
 
+/** Answers the connected apps, also in a background tab, where the user tends to be while using one. */
+function ConnectedAppsSync() {
+  useAtomMount(connectedAppsServerAtom);
+  return null;
+}
+
 /**
  * The signed-in identity's Nostr runtime with the people watchers: the
  * profiles of every contact and the own one, the mute list, the messaging
@@ -94,6 +104,11 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
   const network = useNetworkReady(useCalling());
   const canDeliver = active && identityToAdopt === null;
   const enabled = Boolean(pubkey) && canDeliver && network.ready;
+  const hydrated = useAccountHydrated();
+  const awaitingFirstHydration = useAwaitingFirstHydration();
+  // Like a site login, apps need only the settled identity, not the account's data.
+  const servesApps =
+    identityToAdopt === null && (hydrated || !awaitingFirstHydration);
 
   const memoryOnly = useAtomValue(evoluAtom)?.memoryOnly === true;
   const handledWraps = useMemo(
@@ -161,25 +176,29 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
   });
 
   useOwnLightningAddressClaimDriver(enabled && !signer);
-  if (!active) return null;
   return (
-    // The stores open after the people watchers; waiting for one must not hold back the rest.
     <>
-      <ProfileSync enabled={enabled} />
-      <RelaySync networkEnabled={enabled} />
-      <LinkstrInspectorBridge />
-      <Suspense fallback={null}>
-        <MessagesSync
-          networkEnabled={enabled}
-          muteListSynced={muteListSynced}
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <ListingsSync
-          networkEnabled={enabled}
-          muteListSettled={startSyncSettled}
-        />
-      </Suspense>
+      {servesApps && <ConnectedAppsSync />}
+      {/* The stores open after the people watchers; waiting for one must not hold back the rest. */}
+      {active && (
+        <>
+          <ProfileSync enabled={enabled} />
+          <RelaySync networkEnabled={enabled} />
+          <LinkstrInspectorBridge />
+          <Suspense fallback={null}>
+            <MessagesSync
+              networkEnabled={enabled}
+              muteListSynced={muteListSynced}
+            />
+          </Suspense>
+          <Suspense fallback={null}>
+            <ListingsSync
+              networkEnabled={enabled}
+              muteListSettled={startSyncSettled}
+            />
+          </Suspense>
+        </>
+      )}
     </>
   );
 }

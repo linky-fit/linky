@@ -1,6 +1,6 @@
 # Nostr Connect
 
-`NostrConnect` is the signer side of NIP-46: it answers one `nostrconnect://` link for the configured identity. `NostrConnectClient` is the app side: it opens such a link and asks the user's signer to sign. It signs only two kinds of event, each on an explicit permission: a site login from [`@linky-fit/linkauth`](#the-site-login-event) and a [device authorization](#device-authorization). Never an event the site designed itself.
+`NostrConnect` is the signer side of NIP-46: it answers one `nostrconnect://` link for the configured identity. `NostrConnectClient` is the app side: it opens such a link and asks the user's signer to sign. It signs only two kinds of event, each on an explicit permission: a site login from [`@linky-fit/linkauth`](#the-site-login-event) and a [device authorization](#device-authorization). Never an event the site designed itself. An app that stays connected and signs its own events is the [remote signer](./remote-signer.md)'s job; send a link there unless its `perms` name `sign_event:24139` or `sign_event:24138`.
 
 ## The signer
 

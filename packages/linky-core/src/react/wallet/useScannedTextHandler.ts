@@ -5,9 +5,11 @@ import {
   decodeNpub,
   encodeNpub,
   parseNostrConnectUri,
+  type NostrConnectRequest,
 } from "@linky-fit/linkstr";
 import { createId, type ContactsRepository } from "@linky-fit/linksync";
 import React from "react";
+import { asksForSiteLogin } from "../../lib/connectedApps";
 import { ContactId } from "../../lib/evoluIds";
 import {
   lnurlLookupErrorMessage,
@@ -91,6 +93,7 @@ export interface UseScannedTextHandlerParams<TContact extends ContactRowLike> {
   ) => void;
   requestLnurlAuthConfirmation: (preview: LnurlAuthPreview) => void;
   requestLnurlWithdrawConfirmation: (preview: LnurlWithdrawPreview) => void;
+  requestAppConnection: (link: NostrConnectRequest) => void;
   requestLinkauthLogin: (link: string) => Promise<void>;
   requestSiteLoginConfirmation: (login: SiteLoginRequest) => Promise<void>;
   saveCashuFromText: (
@@ -121,6 +124,7 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
   requestLightningInvoiceConfirmation,
   requestLnurlAuthConfirmation,
   requestLnurlWithdrawConfirmation,
+  requestAppConnection,
   requestLinkauthLogin,
   requestSiteLoginConfirmation,
   saveCashuFromText,
@@ -163,6 +167,10 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
       const nostrConnect = parseNostrConnectUri(scanText);
       if (nostrConnect) {
         closeScan();
+        if (!asksForSiteLogin(nostrConnect)) {
+          requestAppConnection(nostrConnect);
+          return;
+        }
         void requestSiteLoginConfirmation({
           channel: "relay",
           request: nostrConnect,
@@ -433,6 +441,7 @@ export const useScannedTextHandler = <TContact extends ContactRowLike>({
       requestLightningInvoiceConfirmation,
       requestLnurlAuthConfirmation,
       requestLnurlWithdrawConfirmation,
+      requestAppConnection,
       requestLinkauthLogin,
       requestSiteLoginConfirmation,
       saveCashuFromText,

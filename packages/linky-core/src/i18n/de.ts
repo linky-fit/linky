@@ -1719,6 +1719,53 @@ export const de = {
   siteLoginSupportsLinky: "{site} unterstützt die Anmeldung mit Linky",
   siteLoginSupportsLinkyHint:
     "Nutze stattdessen den Button „Mit Linky anmelden“ auf {site}. Einen solchen Anmeldecode kann jede Seite anzeigen, deshalb genehmigt Linky ihn für {site} nicht.",
+  connectedApps: "Verbundene Apps",
+  connectedAppsEmpty: "Keine verbundenen Apps",
+  connectedAppsIntro:
+    "Nutze deine Linky-Identität in anderen Nostr-Apps. Dein Schlüssel bleibt auf diesem Gerät, und Linky antwortet den Apps nur, solange es geöffnet ist. Auf dem Handy heißt das im Vordergrund, nutze die andere App also auf einem anderen Gerät.",
+  connectedAppUnnamed: "App ohne Namen",
+  connectedAppsCreateLink: "Anmeldelink erstellen",
+  connectedAppsLinkHint:
+    "Wähle in der anderen App die Anmeldung mit Bunker oder Remote Signer und füge diesen Link ein. Er funktioniert einmal und für den, der ihn zuerst nutzt. Gib ihn also nur dieser App.",
+  connectedAppsLinkWaiting: "Warte auf die App…",
+  connectedAppsExternalSigner:
+    "Dein Schlüssel liegt in einer Signier-App. Verbinde andere Apps direkt mit ihr.",
+  connectedAppConnected: "{app} ist verbunden",
+  connectedAppDisconnect: "Trennen",
+  connectedAppDisconnected: "{app} wurde getrennt",
+  signerAlwaysNotSaved:
+    "Nur dieses Mal erlaubt, weil dieses Gerät die Berechtigung nicht speichern konnte.",
+  connectedAppsNotSaved:
+    "Es wurde nichts geändert, weil dieses Gerät es nicht speichern konnte. Gib Speicherplatz frei und versuche es erneut.",
+  connectAppTo: "Verbinden mit",
+  connectAppAllows:
+    "Die App sieht deinen öffentlichen Schlüssel. Ohne Nachfrage kann sie in deinem Namen Notizen, Kommentare, Reposts und Reaktionen veröffentlichen und sich bei Relays anmelden. Bei allem anderen fragt Linky dich.",
+  connectAppStartedHere:
+    "Verbinde dich nur, wenn du das selbst in der App gestartet hast. Name und Adresse gibt die App selbst an; Linky kann sie nicht prüfen.",
+  connectAppKeepOpen:
+    "Linky antwortet der App nur, solange es geöffnet ist, auf dem Handy nur im Vordergrund. Trennen kannst du sie unter Einstellungen, Verbundene Apps.",
+  connectAppConfirm: "Verbinden",
+  connectAppUndelivered: "Die App war über ihre Relays nicht erreichbar.",
+  signerActionProfile: "Dein Profil ändern",
+  signerActionFollows: "Deine Follow-Liste ändern",
+  signerActionMessage: "Eine private Nachricht senden",
+  signerActionDelete: "Deine Beiträge löschen",
+  signerActionRelays: "Deine Relays ändern",
+  signerActionArticle: "Einen Artikel veröffentlichen",
+  signerActionUpload: "Eine Datei hochladen oder löschen",
+  signerActionZap: "Einen Zap anfordern",
+  signerActionEvent: "Ein Event der Art {kind} signieren",
+  signerActionDecrypt: "Eine verschlüsselte Nachricht lesen",
+  signerActionEncrypt: "Eine Nachricht verschlüsseln",
+  signerPromptDated: "Wird datiert auf {date}",
+  signerPromptPeer: "Unterhaltung mit {peer}",
+  signerPromptDecryptWarning:
+    "Mit „Immer erlauben“ kann die App alle deine privaten Nachrichten lesen, auch künftige.",
+  signerPromptSensitiveWarning:
+    "Das kann dein öffentliches Profil ändern oder wohin deine Zahlungen und Nachrichten gehen. Prüfe es, bevor du es erlaubst.",
+  signerAllowOnce: "Einmal erlauben",
+  signerAllowAlways: "Immer erlauben",
+  signerReject: "Ablehnen",
   lnurlWithdrawPreparing: "Auszahlung wird vorbereitet…",
   lnurlWithdrawPending: "Die Auszahlung wartet auf den Eingang in der Wallet.",
   lnurlWithdrawFailed:

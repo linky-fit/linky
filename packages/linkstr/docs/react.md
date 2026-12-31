@@ -52,6 +52,7 @@ Each call runs exactly once, on the runtime that is current when the call is mad
 | `publishMuteList`, `fetchOwnMuteList`                       | `MuteList.publishMuteList`, `MuteList.fetchOwnMuteList`                                      |
 | `fetchMintRecommendations`                                  | [`MintRecommendations.fetch`](./plain-events.md#cashu-mint-recommendations)                  |
 | `fetchWrapEvent`                                            | `WrapInbox.fetchWrapEvent` (`{ wrapId, extraRelays? }`)                                      |
+| `createSignerPairing`                                       | `RemoteSigner.createPairing` (the relays for the link)                                       |
 | `nostrConnectLogin`                                         | `NostrConnect.login` (a `NostrConnectRequest`)                                               |
 | `sendAppMessage`                                            | `AppMessages.send(draft, onAccepted?)`                                                       |
 | `publishListings`                                           | `Listings.publish`                                                                           |

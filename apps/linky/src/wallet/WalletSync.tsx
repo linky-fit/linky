@@ -616,6 +616,7 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     requestLightningInvoiceConfirmation: useAtomSet(
       pendingLightningInvoiceAtom,
     ),
+    requestAppConnection: login.requestAppConnection,
     requestLinkauthLogin: login.requestLinkauthLogin,
     requestLnurlAuthConfirmation: login.requestLnurlAuthConfirmation,
     requestLnurlWithdrawConfirmation: useAtomSet(pendingLnurlWithdrawAtom),

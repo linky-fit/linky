@@ -25,6 +25,8 @@ import {
   type PendingLightningInvoice,
   type PendingCashuPaymentRequest,
 } from "@linky-fit/linky-core/state/shell/confirmations";
+import { signerPromptsAtom } from "@linky-fit/linky-core/state/connectedApps/prompts";
+import { appConnectionRequestAtom } from "@linky-fit/linky-core/state/connectedApps/server";
 import { paidOverlayAtom } from "@linky-fit/linky-core/state/shell/paidOverlay";
 import { walletOpRunningAtom } from "@linky-fit/linky-core/state/wallet/opQueue";
 import { useLatest } from "@linky-fit/linky-core/react/useLatest";
@@ -36,7 +38,9 @@ import { formatMintHost } from "@linky-fit/linky-core/utils/mint";
 import { encodeNpub } from "@linky-fit/linkstr";
 import { Button, Dialog, Notice, Stack, Text, TextField } from "@linky-fit/ui";
 import { useMemo, useState, type ReactNode } from "react";
+import { ConnectAppDialog } from "../login/ConnectAppDialog";
 import { LoginOverlay } from "../login/LoginOverlays";
+import { SignerPromptDialog } from "../login/SignerPromptDialog";
 import { useNavigate } from "../navigation/navigate";
 import { PaymentMintPicker } from "./PaymentMint";
 import { DisplayAmount } from "./DisplayAmount";
@@ -581,6 +585,8 @@ function PaymentOverlays() {
   const pendingWithdraw = useAtomValue(pendingLnurlWithdrawAtom);
   const pendingSiteLogin = useAtomValue(pendingSiteLoginAtom);
   const pendingLnurlAuth = useAtomValue(pendingLnurlAuthAtom);
+  const appConnection = useAtomValue(appConnectionRequestAtom);
+  const [signerPrompt] = useAtomValue(signerPromptsAtom);
   const [saveContact, setSaveContact] = useAtom(postPaySaveContactAtom);
   const balance = useLoadedBalance(pendingInvoice?.sourceMint);
   if (paidShowing) return null;
@@ -611,5 +617,10 @@ function PaymentOverlays() {
         onClose={() => setSaveContact(null)}
       />
     );
+  // Once approved, the app asks and gives up while its connection dialog is still open.
+  if (appConnection && (appConnection.phase === "confirm" || !signerPrompt))
+    return <ConnectAppDialog request={appConnection} />;
+  if (signerPrompt)
+    return <SignerPromptDialog key={signerPrompt.key} prompt={signerPrompt} />;
   return null;
 }

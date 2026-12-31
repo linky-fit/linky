@@ -1691,6 +1691,53 @@ export const cs = {
   siteLoginSupportsLinky: "{site} podporuje přihlášení přes Linky",
   siteLoginSupportsLinkyHint:
     "Použij místo toho tlačítko pro přihlášení přes Linky přímo na {site}. Takový přihlašovací kód může ukázat jakákoli stránka, proto ho Linky pro {site} neschválí.",
+  connectedApps: "Připojené aplikace",
+  connectedAppsEmpty: "Žádné připojené aplikace",
+  connectedAppsIntro:
+    "Používejte svou identitu z Linky v dalších aplikacích na Nostru. Klíč zůstává v tomto zařízení a Linky aplikacím odpovídá, jen když je otevřená. Na telefonu musí být na obrazovce, druhou aplikaci proto používejte na jiném zařízení.",
+  connectedAppUnnamed: "Aplikace bez názvu",
+  connectedAppsCreateLink: "Vytvořit přihlašovací odkaz",
+  connectedAppsLinkHint:
+    "V druhé aplikaci zvolte přihlášení přes bunker nebo vzdálený podpis (remote signer) a vložte tento odkaz. Funguje jednou a pro toho, kdo ho použije první, proto ho dejte jen této aplikaci.",
+  connectedAppsLinkWaiting: "Čekám na aplikaci…",
+  connectedAppsExternalSigner:
+    "Váš klíč je v podpisové aplikaci. Další aplikace připojte přímo k ní.",
+  connectedAppConnected: "Aplikace {app} je připojená",
+  connectedAppDisconnect: "Odpojit",
+  connectedAppDisconnected: "Aplikace {app} je odpojená",
+  signerAlwaysNotSaved:
+    "Povoleno jen tentokrát, protože zařízení nedokázalo oprávnění uložit.",
+  connectedAppsNotSaved:
+    "Nic se nezměnilo, protože to zařízení nedokázalo uložit. Uvolněte místo a zkuste to znovu.",
+  connectAppTo: "Připojit k",
+  connectAppAllows:
+    "Aplikace uvidí váš veřejný klíč. Bez ptaní může vaším jménem zveřejňovat příspěvky, komentáře, přeposlání a reakce a přihlašovat se k relayím. Na všechno ostatní se vás Linky zeptá.",
+  connectAppStartedHere:
+    "Připojte ji, jen pokud jste s připojením sami začali v dané aplikaci. Název a adresu uvádí sama aplikace, Linky je neumí ověřit.",
+  connectAppKeepOpen:
+    "Linky aplikaci odpovídá, jen když je otevřená, na telefonu jen když je na obrazovce. Odpojit ji můžete v Nastavení, Připojené aplikace.",
+  connectAppConfirm: "Připojit",
+  connectAppUndelivered: "Aplikaci se přes její relaye nepodařilo kontaktovat.",
+  signerActionProfile: "Změnit váš profil",
+  signerActionFollows: "Změnit seznam sledovaných",
+  signerActionMessage: "Poslat soukromou zprávu",
+  signerActionDelete: "Smazat vaše příspěvky",
+  signerActionRelays: "Změnit vaše relaye",
+  signerActionArticle: "Zveřejnit článek",
+  signerActionUpload: "Nahrát nebo smazat soubor",
+  signerActionZap: "Požádat o zap",
+  signerActionEvent: "Podepsat událost druhu {kind}",
+  signerActionDecrypt: "Přečíst šifrovanou zprávu",
+  signerActionEncrypt: "Zašifrovat zprávu",
+  signerPromptDated: "Bude mít datum {date}",
+  signerPromptPeer: "Konverzace s {peer}",
+  signerPromptDecryptWarning:
+    "Volba „Vždy povolit“ aplikaci umožní číst všechny vaše soukromé zprávy, i ty budoucí.",
+  signerPromptSensitiveWarning:
+    "Tohle může změnit váš veřejný profil nebo to, kam chodí vaše platby a zprávy. Než to povolíte, zkontrolujte to.",
+  signerAllowOnce: "Povolit jednou",
+  signerAllowAlways: "Vždy povolit",
+  signerReject: "Odmítnout",
   lnurlWithdrawPreparing: "Připravuji výběr…",
   lnurlWithdrawPending: "Výběr čeká na připsání do peněženky.",
   lnurlWithdrawFailed:

@@ -1707,6 +1707,53 @@ export const pt = {
   siteLoginSupportsLinky: "{site} aceita login com o Linky",
   siteLoginSupportsLinkyHint:
     "Use o botão Entrar com Linky em {site}. Qualquer página pode mostrar um código de login como este, então o Linky não o aprova para {site}.",
+  connectedApps: "Apps conectados",
+  connectedAppsEmpty: "Nenhum app conectado",
+  connectedAppsIntro:
+    "Use sua identidade do Linky em outros apps Nostr. Sua chave fica neste dispositivo, e o Linky só responde aos apps enquanto está aberto. No celular, isso significa na tela, então use o outro app em outro dispositivo.",
+  connectedAppUnnamed: "App sem nome",
+  connectedAppsCreateLink: "Criar link de login",
+  connectedAppsLinkHint:
+    "No outro app, escolha entrar com bunker ou assinador remoto (remote signer) e cole este link. Ele funciona uma vez, para quem o usar primeiro, então entregue-o só a esse app.",
+  connectedAppsLinkWaiting: "Aguardando o app…",
+  connectedAppsExternalSigner:
+    "Sua chave está em um app assinador. Conecte os outros apps diretamente a ele.",
+  connectedAppConnected: "{app} está conectado",
+  connectedAppDisconnect: "Desconectar",
+  connectedAppDisconnected: "{app} foi desconectado",
+  signerAlwaysNotSaved:
+    "Permitido só desta vez, porque não foi possível salvar a permissão neste dispositivo.",
+  connectedAppsNotSaved:
+    "Nada mudou, porque não foi possível salvar neste dispositivo. Libere espaço e tente de novo.",
+  connectAppTo: "Conectar a",
+  connectAppAllows:
+    "O app verá sua chave pública. Sem perguntar, ele pode publicar notas, comentários, repostagens e reações em seu nome e entrar em relays. Para todo o resto, o Linky pergunta a você.",
+  connectAppStartedHere:
+    "Conecte apenas se você mesmo iniciou isso no app. O nome e o endereço são informados pelo próprio app; o Linky não consegue verificá-los.",
+  connectAppKeepOpen:
+    "O Linky só responde ao app enquanto está aberto; no celular, só enquanto está na tela. Você pode desconectá-lo em Configurações, Apps conectados.",
+  connectAppConfirm: "Conectar",
+  connectAppUndelivered: "Não foi possível alcançar o app pelos relays dele.",
+  signerActionProfile: "Alterar seu perfil",
+  signerActionFollows: "Alterar sua lista de seguidos",
+  signerActionMessage: "Enviar uma mensagem privada",
+  signerActionDelete: "Excluir suas publicações",
+  signerActionRelays: "Alterar seus relays",
+  signerActionArticle: "Publicar um artigo",
+  signerActionUpload: "Enviar ou excluir um arquivo",
+  signerActionZap: "Solicitar um zap",
+  signerActionEvent: "Assinar um evento do tipo {kind}",
+  signerActionDecrypt: "Ler uma mensagem criptografada",
+  signerActionEncrypt: "Criptografar uma mensagem",
+  signerPromptDated: "Terá a data {date}",
+  signerPromptPeer: "Conversa com {peer}",
+  signerPromptDecryptWarning:
+    "“Sempre permitir” deixa o app ler todas as suas mensagens privadas, inclusive as futuras.",
+  signerPromptSensitiveWarning:
+    "Isso pode alterar seu perfil público ou para onde vão seus pagamentos e mensagens. Confira antes de permitir.",
+  signerAllowOnce: "Permitir uma vez",
+  signerAllowAlways: "Sempre permitir",
+  signerReject: "Rejeitar",
   lnurlWithdrawPreparing: "Preparando saque…",
   lnurlWithdrawPending: "O saque está aguardando liquidação na carteira.",
   lnurlWithdrawFailed:

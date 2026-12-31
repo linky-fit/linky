@@ -285,8 +285,13 @@ _Avoid_: spending limit, confirmation threshold
 Linky signing the user into another website with a key derived from their identity.
 _Avoid_: Lightning login, wallet login
 
+**Connected app**:
+Another Nostr app the user logged in to with their identity over NIP-46: Linky keeps the key and answers the app's requests as its remote signer, for as long as the app stays connected and Linky is open. It starts from the app's `nostrconnect://` link or from a one-use `bunker://` link the user makes in Linky. A few kinds of public post need no question; for the rest Linky asks, and the user may allow a kind of request for good. The app's name and address are its own unverified claims.
+_Avoid_: nostr login, bunker login, signer session, paired client
+
 **Nostr Connect login**:
 Linky signing the user into another website with their identity in one NIP-46 exchange, started by scanning or opening the site's `nostrconnect://` link; nothing stays connected afterwards. It is a **Linkauth login** over relays. Linky refuses it for an origin that publishes a **domain document**: any page can show such a link naming that site, so the site's own `#linkauth` link is the way in.
+It is recognized by the link asking to sign kind 24139 or 24138; any other link makes a **connected app**.
 _Avoid_: nostr login, remote signer session, bunker login
 
 **Linkauth login**:

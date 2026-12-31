@@ -24,6 +24,7 @@ Plain (public, signed and published unwrapped):
 
 - [Plain events](./plain-events.md): profiles and status, relay lists, private contact sets, mute list, Cashu mint recommendations, NIP-78 app data
 - [Listings](./listings.md): cash intent and listings of goods and services, readable by chosen contacts only
+- [Remote signer](./remote-signer.md): NIP-46 connections that stay, so the user logs in to other Nostr apps with their identity
 - [Nostr Connect](./nostr-connect.md): one NIP-46 `nostrconnect://` login as the remote signer, device authorizations, and the client side that asks a signer
 
 Never published:

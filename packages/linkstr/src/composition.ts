@@ -20,6 +20,7 @@ import { Profiles } from "./profiles/Profiles";
 import { ProfileWatch } from "./profiles/ProfileWatch";
 import { Reactions } from "./reactions/Reactions";
 import { RelayLists } from "./relayLists/RelayLists";
+import { RemoteSigner } from "./remoteSigner/RemoteSigner";
 import { SeenReceipts } from "./seenReceipts/SeenReceipts";
 import { LinkstrIdentity } from "./services/LinkstrIdentity";
 import type { NostrTransport } from "./services/NostrTransport";
@@ -80,6 +81,7 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
     MintRecommendations.layer,
     NostrConnect.layer,
     NostrConnectClient.layer,
+    RemoteSigner.layer,
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(

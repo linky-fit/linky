@@ -254,6 +254,12 @@ export const routes = {
   settingsWhatsNew: route("/settings/whats-new", {}, "whatsNew", "settings"),
   settingsContacts: route("/settings/contacts", {}, "addressBook", "settings"),
   settingsBlocked: route("/settings/blocked", {}, "safetyTitle", "settings"),
+  settingsConnectedApps: route(
+    "/settings/connected-apps",
+    {},
+    "connectedApps",
+    "settings",
+  ),
   settingsReceiveMethod: route(
     "/settings/receive-method",
     {},
@@ -575,6 +581,7 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "settingsWhatsNew":
     case "settingsContacts":
     case "settingsBlocked":
+    case "settingsConnectedApps":
     case "settingsReceiveMethod":
     case "settingsMasterKeys":
     case "settingsNostrIdentity":
