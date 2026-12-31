@@ -17,6 +17,8 @@ const NOSTR_KIND_EXPLANATIONS: Record<number, string> = {
   10019: "NIP-61 mint, relay and key preferences for receiving Nutzaps.",
   10050:
     "NIP-17 DM inbox relay list: tells other clients where to deliver gift-wrapped DMs for this user.",
+  30000:
+    "NIP-51 follow set. Linky encrypts contact public keys to the publishing identity.",
   30315: "NIP-38 user status.",
   38000:
     "NIP-87 mint recommendation. A public review may include a star rating.",
@@ -512,6 +514,10 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
     "The user tapped Terms of Service in Settings to open linky.fit in a browser.",
   "settings.childSafety":
     "The user tapped Child Safety in Settings to open linky.fit in a browser.",
+  "privateContacts.fetch":
+    "Linky looked up your own Nostr follows and contact lists so you can choose whom to save.",
+  "privateContacts.publish":
+    "Linky sent self-encrypted contact sets to its write relays. An empty set withdraws the previous contents.",
   "settings.shareTrustedMints":
     "Sharing trusted mint URLs in the encrypted document for saved contacts was turned on or off.",
   "receive.selectMint":

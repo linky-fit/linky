@@ -11,6 +11,7 @@ import {
   NostrConnect,
   Outbox,
   PaymentNotices,
+  PrivateContacts,
   Profiles,
   RelayLists,
   SeenReceipts,
@@ -166,6 +167,17 @@ const makeLinkstrCommands = (run: LinkstrRun) => ({
     run(
       Effect.flatMap(RelayLists, (relayLists) =>
         relayLists.fetchOwnRelayLists(),
+      ),
+    ),
+  fetchNostrContacts: () =>
+    run(Effect.flatMap(PrivateContacts, (contacts) => contacts.fetch())),
+  publishPrivateContacts: (
+    pubkeys: ReadonlyArray<Pubkey>,
+    shouldRemove: (pubkey: Pubkey) => boolean,
+  ) =>
+    run(
+      Effect.flatMap(PrivateContacts, (contacts) =>
+        contacts.publish(pubkeys, shouldRemove),
       ),
     ),
   publishMuteList: (

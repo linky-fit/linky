@@ -311,7 +311,7 @@ export const de = {
     "Kontakte, Nachrichten und Einstellungen werden endgültig gelöscht. Dieser Seed öffnet Linky nie wieder. Deine @linky.fit-Adressen nehmen keine neuen Zahlungen mehr an. Der Name bleibt gesperrt.\n\nSynchronisiere und schließe Linky auf anderen Geräten, schließe Zahlungen ab und leere alle Mints.",
   deleteDetails: "Was bleibt",
   deleteRetention:
-    "Linky bittet Nostr-Relays, dein öffentliches Profil, deine Anzeigen (auch weitergegebene) und deine Bargeldpräferenz zu löschen. Offline-Relays erhalten die Anfrage möglicherweise nicht und ältere Apps können die Daten erneut veröffentlichen.\n\nBewahre den Seed für Fazole auf. Gemeinsame Wallet-Daten und Fazole-Supportchats bleiben. Linky behält Hashwerte gegen Wiederverwendung und Daten zur Prüfung und Abholung verspäteter Zahlungen. Adressen anderer Anbieter bleiben unberührt. Linky entfernt die Push-Registrierungen dieser Identität.\n\nRelays löschen den verschlüsselten Verlauf möglicherweise später, ohne garantierte Frist. Ältere Apps, Nostr-Relays, Mints und Empfänger können Kopien behalten.",
+    "Linky bittet Nostr-Relays, dein öffentliches Profil, deine Anzeigen (auch weitergegebene) und deine Bargeldpräferenz zu löschen. Linky sendet außerdem eine leere verschlüsselte Kontaktliste, um die bisherige zu ersetzen. Offline-Relays erhalten die Anfrage möglicherweise nicht und ältere Apps können die Daten erneut veröffentlichen.\n\nBewahre den Seed für Fazole auf. Gemeinsame Wallet-Daten und Fazole-Supportchats bleiben. Linky behält Hashwerte gegen Wiederverwendung und Daten zur Prüfung und Abholung verspäteter Zahlungen. Adressen anderer Anbieter bleiben unberührt. Linky entfernt die Push-Registrierungen dieser Identität.\n\nRelays löschen den verschlüsselten Verlauf möglicherweise später, ohne garantierte Frist. Ältere Apps, Nostr-Relays, Mints und Empfänger können Kopien behalten.",
   deleteType: "Zur Bestätigung DELETE eingeben",
   deleteSync:
     "Warte, bis alle Evolu-Relays synchronisiert sind. Aktiviere deaktivierte Relays und versuche es mit dauerhaftem Speicher erneut.",
@@ -320,7 +320,7 @@ export const de = {
   deleteFunds:
     "Prüfe alle Mints, offenen Zahlungen, Überweisungen, Daueraufträge und Adressanfragen. Es wurde kein Geld bewegt.",
   deleteDisconnectSigner:
-    "Trenne den Signer unter Einstellungen → Nostr-Identität, bevor du dein Konto löschst.",
+    "Trenne den Signer unter Einstellungen → Nostr-Identität, bevor du dein Konto löschst. Die verschlüsselte Kontaktliste für die Identität deines Signers bleibt auf den Nostr-Relays.",
   deleteIdentity:
     "Prüfe das Konto und sichere und entferne zuerst eigene Identitäten.",
   deleteRetry:
@@ -362,7 +362,7 @@ export const de = {
   signerActive:
     "Dein Signer ist auf diesem Gerät verbunden. Trenne ihn, um deine vorherige Identität zu verwenden.",
   signerPermissions:
-    "Wähle eine vertrauenswürdige App. Erlaube und speichere alle angeforderten Berechtigungen zum Signieren und Verschlüsseln. Neue Nachrichten werden mit deinem Linky-Konto synchronisiert.",
+    "Wähle eine vertrauenswürdige App. Die Signer-App sieht die öffentlichen Schlüssel deiner Kontakte, um sie für diese Identität zu verschlüsseln. Erlaube und speichere alle angeforderten Berechtigungen zum Signieren und Verschlüsseln. Neue Nachrichten werden mit deinem Linky-Konto synchronisiert.",
   signerFailed:
     "Verbindung fehlgeschlagen. Prüfe die Berechtigungen zum Signieren, Verschlüsseln und Entschlüsseln.",
   signerUnavailable:
@@ -1001,6 +1001,7 @@ export const de = {
   contactsSelectHint: "Wähle einen Kontakt zum Schreiben oder Bezahlen",
   collaborationSelectHint: "Wähle, wie du mit Freunden handeln möchtest",
   settingsSelectHint: "Wähle eine Einstellung aus",
+  addressBook: "Adressbuch",
   contactsSearchPlaceholder: "Kontakte suchen",
   contactsSearchClear: "Suche löschen",
   contactsFilterRemove: "Filter {filter} entfernen",
@@ -1136,6 +1137,10 @@ export const de = {
   contactLoadQr: "Kontakt-QR scannen",
   search: "Suchen",
   contactSearching: "Wird gesucht…",
+  chooseNostrContacts: "Aus Nostr-Listen auswählen",
+  nostrContactsEmpty: "Keine neuen Kontakte in deinen Nostr-Listen gefunden.",
+  nostrContactsFailed:
+    "Deine Nostr-Listen konnten nicht geladen werden. Versuch es erneut.",
   contactSearchLabel: "Kontakt suchen",
   contactSearchPlaceholder: "npub, NIP-05 oder reservierter Name",
   contactSearchEmpty: "Gib ein, nach wem du suchen möchtest.",

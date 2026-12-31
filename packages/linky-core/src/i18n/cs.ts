@@ -302,7 +302,7 @@ export const cs = {
     "Kontakty, zprávy a nastavení se trvale smažou. Tímto seedem už Linky neotevřete. Vaše adresy @linky.fit přestanou přijímat nové platby. Jméno už nepůjde znovu použít.\n\nNejdřív synchronizujte a zavřete ostatní zařízení, dokončete platby a vyberte peníze ze všech mincoven.",
   deleteDetails: "Co zůstane",
   deleteRetention:
-    "Linky požádá servery Nostr o smazání veřejného profilu, inzerátů (včetně těch předaných dál) a předvolby hotovosti. Nedostupné servery nemusí žádost dostat a starší aplikace mohou údaje znovu zveřejnit.\n\nSeed si nechte pro Fazole. Sdílené záznamy peněženky a chat s podporou Fazole zůstanou. Linky uchová otisky proti opětovnému použití a záznamy pro ověření a vyzvednutí pozdních plateb. Adres u jiných služeb se smazání netýká. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
+    "Linky požádá servery Nostr o smazání veřejného profilu, inzerátů (včetně těch předaných dál) a předvolby hotovosti. Pošle také prázdný šifrovaný seznam kontaktů, který nahradí ten původní. Nedostupné servery nemusí žádost dostat a starší aplikace mohou údaje znovu zveřejnit.\n\nSeed si nechte pro Fazole. Sdílené záznamy peněženky a chat s podporou Fazole zůstanou. Linky uchová otisky proti opětovnému použití a záznamy pro ověření a vyzvednutí pozdních plateb. Adres u jiných služeb se smazání netýká. Linky odhlásí oznámení této identity.\n\nServery mohou šifrovanou historii smazat později, bez zaručeného termínu. Starší aplikace, servery Nostr, mincovny a příjemci si mohou nechat kopie.",
   deleteType: "Pro potvrzení napište DELETE",
   deleteSync:
     "Počkejte na synchronizaci všech serverů Evolu. Zapněte vypnuté servery a zkuste to znovu s trvalým úložištěm.",
@@ -311,7 +311,7 @@ export const cs = {
   deleteFunds:
     "Zkontrolujte všechny mincovny, nevyřízené platby, převody, pravidelné platby a registrace adres. Žádné peníze se nepřesunuly.",
   deleteDisconnectSigner:
-    "Před smazáním účtu odpojte podpisovou aplikaci v Nastavení → Identita Nostr.",
+    "Před smazáním účtu odpojte podpisovou aplikaci v Nastavení → Identita Nostr. Šifrovaný seznam kontaktů pro identitu z podpisové aplikace zůstane na relayích Nostru.",
   deleteIdentity:
     "Ověřte účet a nejprve zálohujte a odeberte vlastní identitu.",
   deleteRetry:
@@ -353,7 +353,7 @@ export const cs = {
   signerActive:
     "Podpisová aplikace je připojená na tomto zařízení. Odpojením se vrátíte k předchozí identitě.",
   signerPermissions:
-    "Vyberte důvěryhodnou aplikaci. Povolte a uložte všechna požadovaná oprávnění k podepisování a šifrování. Nové zprávy se synchronizují s vaším účtem Linky.",
+    "Vyberte důvěryhodnou aplikaci. Podpisová aplikace vidí veřejné klíče vašich kontaktů, aby je mohla zašifrovat pro tuto identitu. Povolte a uložte všechna požadovaná oprávnění k podepisování a šifrování. Nové zprávy se synchronizují s vaším účtem Linky.",
   signerFailed:
     "Připojení se nezdařilo. Zkontrolujte oprávnění k podepisování, šifrování a dešifrování.",
   signerUnavailable:
@@ -978,6 +978,7 @@ export const cs = {
   contactsSelectHint: "Vyber kontakt, se kterým chceš psát nebo platit",
   collaborationSelectHint: "Vyber, jak chceš obchodovat s přáteli",
   settingsSelectHint: "Vyber nastavení, které chceš změnit",
+  addressBook: "Adresář",
   contactsSearchPlaceholder: "Vyhledat kontakt",
   contactsSearchClear: "Vymazat vyhledávání",
   contactsFilterRemove: "Zrušit filtr {filter}",
@@ -1113,6 +1114,9 @@ export const cs = {
   contactLoadQr: "Načíst QR kontaktu",
   search: "Vyhledat",
   contactSearching: "Hledám...",
+  chooseNostrContacts: "Vybrat ze seznamů na Nostru",
+  nostrContactsEmpty: "V seznamech na Nostru nejsou žádné nové kontakty.",
+  nostrContactsFailed: "Seznamy na Nostru se nepodařilo načíst. Zkus to znovu.",
   contactSearchLabel: "Vyhledat kontakt",
   contactSearchPlaceholder: "npub, NIP-05 nebo rezervované jméno",
   contactSearchEmpty: "Zadejte, koho hledat.",

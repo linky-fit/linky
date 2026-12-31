@@ -15,6 +15,7 @@ import { NostrConnectClient } from "./nostrConnect/NostrConnectClient";
 import { Outbox } from "./outbox/Outbox";
 import { OutboxStore } from "./outbox/OutboxStore";
 import { PaymentNotices } from "./paymentNotices/PaymentNotices";
+import { PrivateContacts } from "./privateContacts/PrivateContacts";
 import { Profiles } from "./profiles/Profiles";
 import { ProfileWatch } from "./profiles/ProfileWatch";
 import { Reactions } from "./reactions/Reactions";
@@ -69,6 +70,7 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
       Layer.provide(config.inboxCursorStore ?? InboxCursorStore.inMemory),
       Layer.provide(config.handledWrapStore ?? Layer.empty),
     ),
+    PrivateContacts.layer,
     Profiles.layer,
     Layer.mergeAll(ProfileWatch.layer, Listings.layer).pipe(
       Layer.provide(config.watchCoverageStore ?? Layer.empty),

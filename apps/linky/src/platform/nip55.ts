@@ -41,7 +41,7 @@ const stored = (local: Pubkey) => {
 const permissions = JSON.stringify([
   { type: "nip44_encrypt" },
   { type: "nip44_decrypt" },
-  ...[0, 13, 10000, 10002, 10050, 22242, 24139, 30315].map((kind) => ({
+  ...[0, 13, 10000, 10002, 10050, 22242, 24139, 30000, 30315].map((kind) => ({
     type: "sign_event",
     kind,
   })),

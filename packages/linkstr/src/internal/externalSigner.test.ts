@@ -10,7 +10,13 @@ import { OutboxRef } from "../outbox/domain";
 import { MessageText, TextMessageDraft } from "../chat/domain";
 import { runLinkstr } from "../headless";
 import { RelayUrl } from "../domain/primitives";
-import { makeIdentity, stubWrapTransport } from "../testing";
+import {
+  makeIdentity,
+  stubPlainTransport,
+  stubWrapTransport,
+  type SignedPlainEvent,
+} from "../testing";
+import { PrivateContacts } from "../privateContacts/PrivateContacts";
 import { UnixSeconds } from "../domain/primitives";
 import { NostrTags, rumorWithHash } from "./nostrEvent";
 import { signExternal } from "./externalSigner";
@@ -121,6 +127,53 @@ it("interoperates with local gift wraps and distinguishes signer unavailability"
   expect(
     await Effect.runPromise(unwrapForIdentity(wrap, external(bob))),
   ).toEqual(Result.succeed(rumor));
+});
+
+it("shares one encrypted contact set across local and external signing and stops on a refused read", async () => {
+  const events: SignedPlainEvent[] = [];
+  const relay = RelayUrl.make("wss://relay.test");
+  const config = {
+    readRelays: [relay],
+    writeRelays: [relay],
+    transport: stubPlainTransport(events, undefined, {
+      fetch: () => Effect.succeed([...events]),
+    }),
+  };
+  const publish = Effect.flatMap(PrivateContacts, (c) =>
+    c.publish([bob.pubkey]),
+  );
+  const signer = external(alice);
+  const local = { ...config, secretKey: alice.secretKey };
+  await runLinkstr(local, publish);
+  await runLinkstr(
+    { ...config, signer },
+    Effect.flatMap(PrivateContacts, (c) => c.publish([])),
+  );
+  expect(events[1]?.tags).toEqual(events[0]?.tags);
+  expect(events[1]?.content).not.toContain(bob.pubkey);
+  expect(
+    await runLinkstr(
+      local,
+      Effect.flatMap(PrivateContacts, (c) => c.fetch()),
+    ),
+  ).toEqual([{ pubkey: bob.pubkey, list: "Contacts" }]);
+  const locked = {
+    ...signer,
+    decrypt: async () => {
+      throw new Error("locked");
+    },
+  };
+  expect(
+    await runLinkstr({ ...config, signer: locked }, Effect.flip(publish)),
+  ).toMatchObject({ _tag: "ContactSetConflict", reason: "unreadable" });
+  const invalid = {
+    ...signer,
+    encrypt: async (_peer: string, text: string) => text,
+  };
+  expect(
+    await runLinkstr({ ...config, signer: invalid }, Effect.flip(publish)),
+  ).toMatchObject({ _tag: "SignerUnavailable" });
+  expect(events).toHaveLength(2);
 });
 
 it("rejects a signature from a different account", async () => {

@@ -96,6 +96,7 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   settingsSupport: { kind: "settingsSupport" },
   settingsLegal: { kind: "settingsLegal" },
   settingsWhatsNew: { kind: "settingsWhatsNew" },
+  settingsContacts: { kind: "settingsContacts" },
   settingsBlocked: { kind: "settingsBlocked" },
   settingsReceiveMethod: { kind: "settingsReceiveMethod" },
   settingsMasterKeys: { kind: "settingsMasterKeys" },

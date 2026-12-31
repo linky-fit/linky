@@ -311,7 +311,7 @@ export const pt = {
     "Seus contatos, mensagens e ajustes serão apagados para sempre. Esta semente não abrirá o Linky de novo. Seus endereços @linky.fit deixam de receber novos pagamentos. O nome não poderá ser reutilizado.\n\nSincronize e feche o Linky nos outros dispositivos, conclua os pagamentos e esvazie todas as casas da moeda.",
   deleteDetails: "O que permanece",
   deleteRetention:
-    "O Linky pede aos relays Nostr que removam seu perfil público, anúncios (inclusive os que você repassou) e preferência por dinheiro em espécie. Relays offline podem não receber o pedido e apps antigos podem publicar os dados novamente.\n\nGuarde a semente para o Fazole. Os registros compartilhados da carteira e as conversas com o suporte do Fazole permanecem. O Linky guarda hashes para impedir a reutilização e registros para verificar e resgatar pagamentos atrasados. Endereços de outros serviços não mudam. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
+    "O Linky pede aos relays Nostr que removam seu perfil público, anúncios (inclusive os que você repassou) e preferência por dinheiro em espécie. O Linky também envia uma lista de contatos criptografada e vazia para substituir a anterior. Relays offline podem não receber o pedido e apps antigos podem publicar os dados novamente.\n\nGuarde a semente para o Fazole. Os registros compartilhados da carteira e as conversas com o suporte do Fazole permanecem. O Linky guarda hashes para impedir a reutilização e registros para verificar e resgatar pagamentos atrasados. Endereços de outros serviços não mudam. O Linky remove os registros de notificações desta identidade.\n\nOs relays podem apagar o histórico criptografado depois, sem prazo garantido. Apps antigos, relays Nostr, casas da moeda e destinatários podem manter cópias.",
   deleteType: "Digite DELETE para confirmar",
   deleteSync:
     "Aguarde a sincronização de todos os relays Evolu. Ative os relays desativados e tente novamente com armazenamento persistente.",
@@ -320,7 +320,7 @@ export const pt = {
   deleteFunds:
     "Confira todas as casas da moeda, pagamentos pendentes, transferências, agendamentos e pedidos de endereço. Nenhum dinheiro foi movido.",
   deleteDisconnectSigner:
-    "Desconecte o assinador em Configurações → Identidade Nostr antes de excluir sua conta.",
+    "Desconecte o assinador em Configurações → Identidade Nostr antes de excluir sua conta. A lista de contatos criptografada para a identidade do assinador permanecerá nos relays do Nostr.",
   deleteIdentity:
     "Confira a conta, faça backup e remova qualquer identidade personalizada primeiro.",
   deleteRetry:
@@ -362,7 +362,7 @@ export const pt = {
   signerActive:
     "O assinador está conectado neste dispositivo. Desconecte para usar a identidade anterior.",
   signerPermissions:
-    "Escolha um aplicativo de confiança. Aprove e salve todas as permissões solicitadas para assinatura e criptografia. As novas mensagens são sincronizadas com sua conta Linky.",
+    "Escolha um aplicativo de confiança. O assinador vê as chaves públicas dos seus contatos para criptografá-las para esta identidade. Aprove e salve todas as permissões solicitadas para assinatura e criptografia. As novas mensagens são sincronizadas com sua conta Linky.",
   signerFailed:
     "Não foi possível conectar. Verifique as permissões para assinar, criptografar e descriptografar.",
   signerUnavailable:
@@ -993,6 +993,7 @@ export const pt = {
   contactsSelectHint: "Escolha um contato para conversar ou pagar",
   collaborationSelectHint: "Escolha como negociar com amigos",
   settingsSelectHint: "Escolha uma configuração para alterar",
+  addressBook: "Agenda de contatos",
   contactsSearchPlaceholder: "Buscar contatos",
   contactsSearchClear: "Limpar busca",
   contactsFilterRemove: "Remover filtro {filter}",
@@ -1128,6 +1129,10 @@ export const pt = {
   contactLoadQr: "Ler QR do contato",
   search: "Buscar",
   contactSearching: "Buscando...",
+  chooseNostrContacts: "Escolher das listas do Nostr",
+  nostrContactsEmpty: "Nenhum contato novo nas suas listas do Nostr.",
+  nostrContactsFailed:
+    "Não foi possível carregar suas listas do Nostr. Tente novamente.",
   contactSearchLabel: "Buscar contato",
   contactSearchPlaceholder: "npub, NIP-05 ou nome reservado",
   contactSearchEmpty: "Digite quem você quer buscar.",
