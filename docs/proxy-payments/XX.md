@@ -16,8 +16,50 @@ that someone else took it. Bob pays the bill and tells Alice. Alice checks
 the payment, reimburses Bob separately and closes the offer with both peers.
 
 This protocol coordinates the exchange between people who trust each other.
-It provides no escrow or proof of payment. The parties must already have a
-way to reimburse the payer.
+It provides no escrow and cannot prove that a payment took place. The
+parties must already have a way to reimburse the payer.
+
+## Flow
+
+Solid arrows are the messages defined below, labeled with their `status`.
+Dashed arrows happen outside this protocol.
+
+```mermaid
+sequenceDiagram
+    actor Bob as Bob (payer)
+    actor Alice as Alice (offerer)
+    actor Carol as Carol (payer)
+
+    Note over Bob,Carol: 1. Invite
+    Alice->>Bob: offered
+    Alice->>Carol: offered
+    Bob->>Alice: accepted
+    Carol->>Alice: accepted
+
+    Note over Bob,Carol: 2. Select one payer
+    Alice->>Bob: bank_details_sent (bank QR)
+    Alice->>Carol: accepted_by_other
+
+    Note over Bob,Carol: 3. Pay
+    opt Bob needs more time
+        Bob->>Alice: extended (later deadline)
+    end
+    Bob-->>Bob: pays the bill in the bank app
+    Bob->>Alice: bank_paid
+    opt Bob has a confirmation
+        Bob-->>Alice: proof of payment (NIP-17 file)
+    end
+
+    Note over Bob,Carol: 4. Reimburse
+    Alice-->>Alice: checks the bank transfer
+    Alice-->>Bob: 10,000 sats
+    Alice->>Bob: settled
+    Alice->>Carol: settled
+```
+
+A payer may answer `declined` instead of `accepted`. The offerer may end an
+unsettled offer with `canceled`, subject to the limits in
+[Deadlines](#deadlines).
 
 ## Private delivery
 
@@ -189,10 +231,76 @@ After a payment report, cancel only if both parties confirm no transfer
 took place. Resolve uncertainty with the peer before attempting any
 further payment.
 
+## Recommended features
+
+These features are optional. None of them changes the exchange above, and a
+client without them can still complete it.
+
+### Staggered invitations
+
+Let the offerer invite several payers one after another with a chosen delay,
+for example 10 seconds. The preferred payer gets a head start and fewer
+people answer an offer that someone else takes.
+
+Send each payer the same `offer` id and terms. Give later invitations the
+deadline of the first one, so that staggering does not prolong the offer.
+Stop sending once a payer accepts, the offer ends or the deadline passes.
+Continue after a `declined`. Payers who were never invited need no
+`accepted_by_other` or final status.
+
+### More time
+
+Offer both sides a one-tap extension such as "+1 minute" while the deadline
+is live. The payer sends `extended` with `expires` set to the current
+deadline plus 60 seconds. The offerer repeats `offered` or
+`bank_details_sent` as described in [Deadlines](#deadlines). Both clients
+show the later deadline as soon as they learn it. Repeated taps add up.
+
+### Proof of payment
+
+Let the selected payer attach a confirmation from the bank, such as a
+screenshot or PDF, after sending `bank_paid`. Send it as a
+[NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md#file-message)
+kind `15` file message to the offerer only. An `e` tag with the rumor id
+of the payer's `bank_paid` links it to the offer.
+
+```json
+{
+  "pubkey": "<payer-pubkey>",
+  "created_at": 1758200200,
+  "kind": 15,
+  "tags": [
+    ["p", "<offerer-pubkey>"],
+    ["e", "<bank_paid-rumor-id>", "", "reply"],
+    ["file-type", "image/jpeg"],
+    ["encryption-algorithm", "aes-gcm"],
+    ["decryption-key", "<decryption-key>"],
+    ["decryption-nonce", "<decryption-nonce>"],
+    ["x", "<sha256-of-encrypted-file>"],
+    ["ox", "<sha256-of-original-file>"],
+    ["size", "<encrypted-size-in-bytes>"]
+  ],
+  "content": "<encrypted-file-url>"
+}
+```
+
+Never delay `bank_paid` for the file or its upload. The payer may send the
+proof later, even after the deadline. The offerer shows it with the offer
+only if its author also wrote the referenced `bank_paid`. If the proof
+arrives first, hold it until that report is known.
+
+A proof changes no status and is never required. A screenshot is easy to
+forge and a bank may still reject a submitted transfer. Use it to support
+the offerer's own check, never to trigger reimbursement automatically.
+Before sending, let the payer review the file and hide account balances
+and unrelated transactions.
+
 ## Privacy and trust
 
 Relays can observe wrap recipients, sizes and timing. Invited payers can
 compare offer ids. A selected payer can retain or forward the bank details.
-NIP-44 provides no forward secrecy. Keep bank data out of logs, public
-events and notifications. Treat bank QR content, including URLs, as
+NIP-44 provides no forward secrecy. A proof of payment can reveal the
+payer's name and account to the offerer. Its file host sees only
+ciphertext, its size and the network addresses of both sides. Keep bank
+data out of logs, public events and notifications. Treat bank QR content, including URLs, as
 untrusted input. Never initiate either payment solely on a status message.

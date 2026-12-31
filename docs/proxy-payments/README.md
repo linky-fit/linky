@@ -16,9 +16,10 @@ clients need to agree on.
 
 | Shared behavior | Left to implementations |
 | --- | --- |
-| [NIP-17 inboxes](https://github.com/nostr-protocol/nips/blob/master/17.md) and [NIP-59 gift wraps](https://github.com/nostr-protocol/nips/blob/master/59.md) | How to find and trust peers, advertise currencies, schedule invitations or notify people |
+| [NIP-17 inboxes](https://github.com/nostr-protocol/nips/blob/master/17.md) and [NIP-59 gift wraps](https://github.com/nostr-protocol/nips/blob/master/59.md) | How to find and trust peers, advertise currencies or notify people |
 | Message fields, author roles, deadlines, single selection and final outcomes | Pricing, choice among acceptances, storage, locks, retry schedules and ordering of copy publication |
 | Passing intact bank instructions only to the selected payer | Supported [bank QR formats](../../packages/proxy-payment/docs/bank-qr.md), bank apps and verification procedures |
+| [Recommended features](./XX.md#recommended-features): staggered invitations, a one-tap extension and proof of payment | Whether to offer them, the delay between invitations, the length of an extension and the file host |
 | Agreed reimbursement in sats and its reported outcome | Wallet, mint, fees and reimbursement method. [NIP-47](https://github.com/nostr-protocol/nips/blob/master/47.md) and [NUT-18](https://github.com/cashubtc/nuts/blob/main/18.md) cover separate wallet and payment request concerns. |
 
 ### Linky implementation
@@ -40,6 +41,10 @@ client needs to publish that document for a full test with Linky.
 Linky’s optional `["linky", "bank_payment_offer"]` tag, push notifications,
 kind `24133` payment notices, five-minute default and Cashu payment
 method are outside the NIP.
+
+Of the recommended features, Linky has staggered invitations (up to 30
+seconds apart) and the `+1 min` button. It does not yet attach a proof of
+payment to an offer.
 
 Linky pins the payer on one device and requires that device for
 reimbursement. It records the outcome locally and uses authenticated
@@ -66,6 +71,8 @@ Before this change it was [anonymous](./screenshots/before-invite.png).
    Branch from current `master`, copy only [XX.md](./XX.md) to the root and
    change the NIP links to relative paths such as `17.md`. Add
    `- [NIP-XX: Private Proxy Payments](XX.md)` to the README list.
+   The flow diagram is Mermaid, which GitHub renders. No upstream NIP uses
+   it yet, so be ready to replace it if reviewers object.
    Use `XX` as a placeholder until a free identifier is agreed, then update
    the filename, heading, list entry and links together. Upstream NIPs are
    [public domain](https://github.com/nostr-protocol/nips#license).
@@ -111,6 +118,12 @@ without publishing private traffic. No real money is needed.
 - Delay `bank_paid` past the details deadline. The report still requires
   verification. If cancellation arrived first, retain the report for
   reconciliation and keep the offer closed.
+- Invite Bob, then Carol 10 seconds later. Both invitations carry the same
+  deadline. Repeat it with Bob accepting before Carol's turn. Carol
+  receives nothing.
+- Send a proof of payment before its `bank_paid` arrives and again from
+  Carol. Alice sees only Bob's proof with the offer. It triggers no
+  reimbursement.
 - Try a changed sat amount, wrong author, duplicate tag and unsupported
   bank QR. None may lead to payment. Cancel before delayed details arrive
   and confirm they cannot reopen the offer.
