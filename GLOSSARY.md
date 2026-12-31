@@ -5,7 +5,7 @@ Linky is a local-first app where contacts, private Nostr conversations and a Cas
 ## Identity and people
 
 **Recovery seed**:
-The user's SLIP-39 secret; every key the account uses derives from it.
+The user's SLIP-39 secret. It restores the wallet, Evolu data and derived identity.
 _Avoid_: mnemonic, backup phrase, master key
 
 **Cashu seed**:
@@ -23,6 +23,9 @@ _Avoid_: default identity
 **Custom identity**:
 An identity whose secret key the user pasted in instead of deriving it from the recovery seed.
 _Avoid_: imported account, nsec login
+
+**External identity**:
+A Nostr identity whose private key stays in a signer such as Amber. The device remembers the public key and which signer app to use. After restoring Linky, connect the signer again on that device.
 
 **Attached identity**:
 The custom identity a device keeps after the user switched back to the derived one, so it can be used again or removed; a device holds at most one.

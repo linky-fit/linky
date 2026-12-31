@@ -6,6 +6,7 @@ import {
   usePeerListingsStore,
   useRecipientsOf,
 } from "@linky-fit/linky-core/react/collaboration/listingsSync";
+import { usePrivateContactsPublisher } from "@linky-fit/linky-core/react/contacts/usePrivateContactsPublisher";
 import { useHiddenListingsMigration } from "@linky-fit/linky-core/react/collaboration/useHiddenListingsMigration";
 import {
   useContactsRepository,
@@ -15,7 +16,10 @@ import {
 import type { ListingsRecipient } from "@linky-fit/linky-core/lib/listingAudience";
 import type { ContactRecord } from "@linky-fit/linksync";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
-import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  currentPubkeyAtom,
+  externalSignerAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { hiddenListingsRepositoryAtom } from "@linky-fit/linky-core/state/session/store";
 import { useMemo } from "react";
 import { subscribeAppHidden } from "../platform/appHidden";
@@ -39,10 +43,19 @@ function Sync({
   const contactsRepository = useContactsRepository();
   const contacts = useScopeRows("contacts", contactsRepository);
   const recipients = useRecipientsOf(contacts.rows, ownPubkey);
+  usePrivateContactsPublisher(
+    ownPubkey,
+    contacts.rows ?? NO_CONTACTS,
+    recipients,
+    networkEnabled && muteListSettled && contacts.complete,
+    contacts.isCurrent,
+  );
+  const signer = useAtomValue(externalSignerAtom);
+  const listingsEnabled = networkEnabled && !signer;
   const peerDocuments = usePeerListingsStore(ownPubkey);
-  useListingsWatch(ownPubkey, networkEnabled ? recipients : NO_RECIPIENTS);
+  useListingsWatch(ownPubkey, listingsEnabled ? recipients : NO_RECIPIENTS);
   useListingsPublisher(ownPubkey, recipients, {
-    active: networkEnabled && muteListSettled,
+    active: listingsEnabled && muteListSettled,
     read: contacts.rows !== undefined && peerDocuments.read,
     complete: contacts.complete && peerDocuments.complete,
     contactsCurrent: contacts.isCurrent,
@@ -70,5 +83,7 @@ function Sync({
  */
 export function ListingsSync(props: ListingsSyncProps) {
   const ownPubkey = useAtomValue(currentPubkeyAtom);
-  return ownPubkey ? <Sync ownPubkey={ownPubkey} {...props} /> : null;
+  return ownPubkey ? (
+    <Sync key={ownPubkey} ownPubkey={ownPubkey} {...props} />
+  ) : null;
 }

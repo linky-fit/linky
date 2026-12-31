@@ -10,6 +10,7 @@ import {
 import {
   identityFromNsec,
   isPubkey,
+  PrivateContacts,
   Profiles,
   RelayLists,
   runLinkstr,
@@ -35,7 +36,10 @@ import {
 } from "@linky-fit/linky-core/state/session/evolu";
 import { evoluServersAtom } from "@linky-fit/linky-core/state/session/evoluSettings";
 import { isLaneMigrationDoneLocally } from "@linky-fit/linky-core/lib/laneToShardMigration";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  externalSignerAtom,
+  sessionAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { readLinkyStore } from "@linky-fit/linky-core/state/session/store";
 import {
   LOCAL_NPUB_CASH_CLAIM_INBOX_STORAGE_KEY_PREFIX,
@@ -233,9 +237,12 @@ async function withdrawNostr(registry: Registry, nsec: string) {
       : bootstrap;
   const receipts = await runLinkstr(
     target,
-    Effect.flatMap(Profiles, (profiles) =>
-      profiles.withdrawProfileAndListings(),
-    ),
+    Effect.gen(function* () {
+      const profiles = yield* Profiles;
+      const contacts = yield* PrivateContacts;
+      const withdrawn = yield* profiles.withdrawProfileAndListings();
+      return [...withdrawn, ...(yield* contacts.withdraw())];
+    }),
   );
   report(
     receipts.every(
@@ -257,6 +264,8 @@ const pendingPaymentPrefixes = [
 
 export async function deleteAccount(registry: Registry) {
   report("confirmed");
+  if (registry.get(externalSignerAtom))
+    return "deleteDisconnectSigner" as const;
   const { kv, lifecycle, config } = registry.get(platformAtom);
   const session = registry.get(sessionAtom);
   const opened = registry.get(evoluAtom);

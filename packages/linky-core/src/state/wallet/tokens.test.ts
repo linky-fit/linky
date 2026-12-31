@@ -200,7 +200,7 @@ const setup = ({
     allowTestMints: true,
     chat,
     defaultMint: MINT_URL,
-    currentNsec: nip19.nsecEncode(createSecretKey(1)),
+    currentNpub: nip19.npubEncode(getPublicKey(createSecretKey(1))),
     isOnline: () => true,
     linkshu: deps,
     linkstr,

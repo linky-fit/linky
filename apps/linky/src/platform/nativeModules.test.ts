@@ -13,6 +13,7 @@ const onePlatform: Record<string, string> = {
   "backup-exclusion": "apple; the Android manifest excludes backups",
   "capacitor-secrets": "android; expo-secure-store reads the iOS keychain",
   distribution: "apple; Android has no marketplaces to tell apart",
+  nip55: "android; NIP-55 uses Android intents and content providers",
 };
 
 // The app falls back in silence when a module is missing, so only this shows that a platform lacks one.

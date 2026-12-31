@@ -87,7 +87,7 @@ describe("deliverRumorToPeer with order selfFirst", () => {
     assert(Exit.isFailure(exit));
     expect(exit.cause.reasons).toHaveLength(1);
     const failure = Option.getOrThrow(Cause.findErrorOption(exit.cause));
-    expect(failure).toBeInstanceOf(RecipientNotReached);
+    assert(failure instanceof RecipientNotReached);
     expect(failure.selfCopy.accepted).toBe(true);
     expect(failure.recipientCopy.accepted).toBe(false);
   });

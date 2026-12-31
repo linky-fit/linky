@@ -301,7 +301,7 @@ export const en = {
     "This permanently deletes your contacts, messages and settings. This seed won’t open Linky again. Your @linky.fit addresses stop accepting new payments. Your name can’t be reused.\n\nSync and close other devices, settle payments and empty every mint first.",
   deleteDetails: "What stays",
   deleteRetention:
-    "Linky asks Nostr relays to remove your public profile, listings (including those you passed on) and cash preference. Offline relays may miss the request and older apps may publish them again.\n\nKeep your recovery seed for Fazole. Shared wallet records and Fazole support chats remain. Linky keeps hashes to prevent reuse and records for payment verification and late claims. Other providers’ addresses are unaffected. Linky removes push registrations for this identity.\n\nRelays may purge encrypted history later, with no guaranteed deadline. Older apps, Nostr relays, mints and recipients may keep copies.",
+    "Linky asks Nostr relays to remove your public profile, listings (including those you passed on) and cash preference. It also sends an empty encrypted contact list to replace the previous one. Offline relays may miss the request and older apps may publish them again.\n\nKeep your recovery seed for Fazole. Shared wallet records and Fazole support chats remain. Linky keeps hashes to prevent reuse and records for payment verification and late claims. Other providers’ addresses are unaffected. Linky removes push registrations for this identity.\n\nRelays may purge encrypted history later, with no guaranteed deadline. Older apps, Nostr relays, mints and recipients may keep copies.",
   deleteType: "Type DELETE to confirm",
   deleteSync:
     "Wait for all Evolu relays to sync. Enable disabled relays and try again with persistent storage.",
@@ -309,6 +309,8 @@ export const en = {
     "Wait for open invoices to expire, collect incoming payments and try again.",
   deleteFunds:
     "Check every mint, pending payment, transfer, schedule and address claim. No money was moved.",
+  deleteDisconnectSigner:
+    "Disconnect your signer in Settings → Nostr identity before deleting your account. The encrypted contact list for your signer’s identity will remain on Nostr relays.",
   deleteIdentity:
     "Check the account and back up and remove any custom identity first.",
   deleteRetry:
@@ -338,6 +340,26 @@ export const en = {
   masterKeysHide: "Hide",
   pasteCustomNostrKeys: "Paste a custom Nostr identity",
   switchToDefaultIdentity: "Switch back to the derived identity",
+  signerTitle: "Nostr signer",
+  signerConnect: "Connect a Nostr signer",
+  signerReconnect: "Reconnect signer",
+  signerDisconnect: "Disconnect signer",
+  signerChoose: "Choose a Nostr signer",
+  signerMissing:
+    "Install a compatible NIP-55 signer such as Amber, then try again.",
+  signerNewWallet:
+    "Creates a new Linky wallet with its own recovery seed. To recover an existing wallet, restore it first.",
+  signerActive:
+    "Your signer is connected on this device. Disconnect to use your previous identity.",
+  signerPermissions:
+    "Choose an app you trust. Your signer sees your contacts’ public keys to encrypt them for this identity. Approve and remember each requested permission for signing and encryption. New messages sync with your Linky account.",
+  signerFailed:
+    "Couldn’t connect. Check that the signer allows message signing, encryption and decryption.",
+  signerUnavailable:
+    "The signer couldn’t complete a request. Reconnect in Settings → Nostr identity.",
+  signerLocalKeyRequired: "This action requires a local Nostr key.",
+  signerLimitations:
+    "Your signer keeps your Nostr key. Messaging and profile edits work here. Features that require a local key, including locked tokens, Pay with a friend, file uploads, nearby discovery and encrypted listings, are unavailable. Disconnect your signer to collect pending invoices locked to your previous identity.",
   copyNsec: "Copy nsec",
   nostrIdentityUsingDerived: "You are using the identity created in Linky.",
   nostrIdentityUsingCustom: "You are using your own Nostr identity.",
@@ -949,6 +971,7 @@ export const en = {
   contactsSelectHint: "Pick a contact to chat or pay",
   collaborationSelectHint: "Pick a way to trade with friends",
   settingsSelectHint: "Pick a setting to change",
+  addressBook: "Address book",
   contactsSearchPlaceholder: "Search contacts",
   contactsSearchClear: "Clear search",
   contactsFilterRemove: "Remove filter {filter}",
@@ -1084,6 +1107,9 @@ export const en = {
   contactLoadQr: "Scan contact QR",
   search: "Search",
   contactSearching: "Searching...",
+  chooseNostrContacts: "Choose from Nostr lists",
+  nostrContactsEmpty: "No new contacts found in your Nostr lists.",
+  nostrContactsFailed: "Couldn’t load your Nostr lists. Try again.",
   contactSearchLabel: "Search contact",
   contactSearchPlaceholder: "npub, NIP-05, or reserved name",
   contactSearchEmpty: "Enter who to search for.",

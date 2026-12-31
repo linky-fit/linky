@@ -5,6 +5,7 @@ import {
   ListingCurrency,
   ListingsDocument,
   type ListingsDraft,
+  type Pubkey,
 } from "@linky-fit/linkstr";
 import { AtomRegistry, useAtomValue } from "@linky-fit/linkstr-react";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
@@ -19,7 +20,10 @@ import { blockPubkey } from "@linky-fit/linky-core/lib/blockList";
 import { LOCAL_HIDDEN_LISTINGS_KEY } from "@linky-fit/linky-core/lib/hiddenListingsMigration";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import { peerListingsAtom } from "@linky-fit/linky-core/state/contacts/listings";
-import { sessionAtom } from "@linky-fit/linky-core/state/session/session";
+import {
+  externalSignerAtom,
+  sessionAtom,
+} from "@linky-fit/linky-core/state/session/session";
 import { linkyStoreAtom } from "@linky-fit/linky-core/state/session/store";
 import {
   memoryKv,
@@ -37,9 +41,17 @@ import { ListingsSync } from "./ListingsSync";
 const publishListings = vi.hoisted(() =>
   vi.fn<(draft: ListingsDraft) => Promise<Exit.Exit<void>>>(),
 );
+const publishPrivateContacts = vi.hoisted(() =>
+  vi.fn<
+    (
+      keys: readonly Pubkey[],
+      shouldRemove: (pubkey: Pubkey) => boolean,
+    ) => Promise<Exit.Exit<void>>
+  >(),
+);
 vi.mock("@linky-fit/linkstr-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linky-fit/linkstr-react")>()),
-  useLinkstrCommands: () => ({ publishListings }),
+  useLinkstrCommands: () => ({ publishListings, publishPrivateContacts }),
 }));
 
 let hideApp = () => {};
@@ -58,6 +70,7 @@ const bob = makeIdentity().pubkey;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  publishPrivateContacts.mockReset().mockResolvedValue(Exit.void);
   publishListings.mockReset().mockResolvedValue(Exit.void);
 });
 afterEach(() => vi.useRealTimers());
@@ -334,4 +347,38 @@ it("does not hide again a listing whose hide another device removed in a retired
     "lamp",
   ]);
   expect(kv.getItem(LOCAL_HIDDEN_LISTINGS_KEY)).toBeNull();
+});
+
+it("backfills existing contacts only once complete", async () => {
+  const device = deviceWithGroupListing();
+  await renderSync(device);
+  await act(async () => device.hydrate());
+  await advance(10_000);
+  expect(publishPrivateContacts).not.toHaveBeenCalled();
+  await act(async () => device.syncRetired());
+  await advance(2_000);
+  expect(publishPrivateContacts.mock.calls).toEqual([
+    [[alice, bob].sort(), expect.any(Function)],
+  ]);
+});
+
+it("backs up contacts but keeps listings offline for a connected signer", async () => {
+  const device = deviceWithGroupListing();
+  const { registry } = await renderSync(device);
+  await act(async () => {
+    registry.set(externalSignerAtom, {
+      pubkey: alice,
+      connectedAtSec: 1,
+      signEvent: vi.fn(),
+      encrypt: vi.fn(),
+      decrypt: vi.fn(),
+    });
+    device.hydrate();
+    device.syncRetired();
+  });
+  await advance(10_000);
+  expect(publishPrivateContacts.mock.calls).toEqual([
+    [[bob], expect.any(Function)],
+  ]);
+  expect(publishListings).not.toHaveBeenCalled();
 });

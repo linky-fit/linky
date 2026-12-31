@@ -58,6 +58,7 @@ export * from "./listings/events";
 export * from "./listings/Listings";
 export * from "./listings/sharedListing";
 export * from "./muteList/MuteList";
+export * from "./privateContacts/PrivateContacts";
 export {
   DEVICE_AUTHORIZATION_KIND,
   DEVICE_AUTHORIZATION_PERMISSION,
@@ -109,3 +110,4 @@ export {
   type SchnorrBackend,
 } from "./internal/secp256k1";
 export * from "./mintRecommendations";
+export { checkExternalSigner, signExternal } from "./internal/externalSigner";

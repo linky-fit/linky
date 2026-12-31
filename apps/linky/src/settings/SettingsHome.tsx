@@ -193,6 +193,7 @@ function SettingsHomeBody({
         {linkRow({ kind: "settingsUnits" }, "Bitcoin", t("unit"), {
           value: unitLabel,
         })}
+        {linkRow({ kind: "settingsContacts" }, "Users", t("addressBook"))}
         {isNotificationsSwitchHidden() ? null : notifications === null ? (
           <ListRow
             icon="Bell"
@@ -356,7 +357,6 @@ function SettingsHomeBody({
           { kind: "settingsNostrIdentity" },
           "KeyRound",
           t("nostrIdentity"),
-          { disabled: !nsec?.trim() },
         )}
         <DeleteAccountRow />
         <SignOutRow

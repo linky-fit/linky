@@ -194,3 +194,8 @@ export const verifyNostrEvent = (
 export const clearVerifiedEventCache = (): void => {
   verifiedEventSignatures.clear();
 };
+
+// decrypt rejects a payload shorter than 132 characters or outside base64
+// before it reads the key, which costs an ECDH to derive per candidate.
+export const mayBeNip44Payload = (payload: string): boolean =>
+  payload.length >= 132 && /^[A-Za-z0-9+/]+={0,2}$/.test(payload);

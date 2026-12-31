@@ -1,4 +1,5 @@
 import {
+  decodeNsec,
   ClientId,
   ImageMessageDraft,
   MessageText,
@@ -6,14 +7,15 @@ import {
   outboxRumorId,
   type OutboxOperation,
   type PrivateImage,
-  Pubkey,
+  type Pubkey,
   RumorId,
   sharedListingMessageText,
   TextMessageDraft,
   type SharedListing,
   UnixSeconds,
 } from "@linky-fit/linkstr";
-import { useLinkstrCommands } from "@linky-fit/linkstr-react";
+import { currentNsecAtom } from "../../state/session/session";
+import { useAtomValue, useLinkstrCommands } from "@linky-fit/linkstr-react";
 import { Cause, Result, Exit, Schema } from "effect";
 import React from "react";
 import { diag, msSince } from "../../diagnostics/diagnosticsLog";
@@ -29,12 +31,11 @@ import type {
   UpdateLocalNostrMessage,
 } from "../../types/appTypes";
 import type { ReplyContext } from "../../state/messages/chat";
-import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import { contactPubkey } from "../../lib/contactIdentity";
 import type { I18nKey, Translate } from "../../i18n/index";
 import type { PickedFile } from "../../lib/privateImageUpload";
 import { browserReportsOffline } from "../../utils/browserState";
 
-const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);
 const decodeMessageText = Schema.decodeUnknownResult(MessageText);
 
@@ -68,7 +69,7 @@ interface UseSendChatMessageParams<
   chatDraft: string;
   clearAttachedListing: () => void;
   chatSendIsBusy: boolean;
-  currentNsec: string | null;
+  currentPubkey: Pubkey | null;
   route: TRoute;
   replyContext: ReplyContext | null;
   /** The reply context as just set, which the rendered one may lag behind. */
@@ -103,7 +104,7 @@ export const useSendChatMessage = <
   chatDraft,
   chatSendIsBusy,
   clearAttachedListing,
-  currentNsec,
+  currentPubkey,
   route,
   replyContext,
   readReplyContext,
@@ -119,6 +120,7 @@ export const useSendChatMessage = <
   privateImages,
   reportEnqueued,
 }: UseSendChatMessageParams<TRoute, TContact, F>) => {
+  const nsec = useAtomValue(currentNsecAtom);
   const { enqueueOutbox, fetchPeerPreferences } = useLinkstrCommands();
 
   return React.useCallback(
@@ -140,7 +142,7 @@ export const useSendChatMessage = <
         : note;
       if (!text && !imageFile) return "failed";
 
-      if (!currentNsec) {
+      if (!currentPubkey) {
         setStatus(t("profileMissingNpub"));
         return "failed";
       }
@@ -198,19 +200,21 @@ export const useSendChatMessage = <
       try {
         // The emptied composer paints and starts its animations before the send's work takes the thread.
         if (draftTaken || replyTaken) await nextFrame();
-        const identity = await resolveNostrChatIdentity(
-          currentNsec,
-          selectedContact,
-        );
-        if (!identity || !isPubkey(identity.contactPubHex)) {
+        const contactPubHex = contactPubkey(selectedContact);
+        if (!contactPubHex) {
           setStatus(t("chatMissingContactNpub"));
           return "failed";
         }
-        const { contactPubHex, myPubHex, privBytes } = identity;
+
+        const privBytes = imageFile && nsec ? decodeNsec(nsec) : null;
+        if (imageFile && !privBytes) {
+          setStatus(t("signerLocalKeyRequired"));
+          return "failed";
+        }
 
         const clientId = ClientId.make(makeLocalId());
         const image =
-          imageFile && privateImages
+          imageFile && privateImages && privBytes
             ? await privateImages.upload(imageFile, { privateKey: privBytes })
             : null;
         const messageContent = image ? privateImageMessageContent(image) : text;
@@ -252,7 +256,7 @@ export const useSendChatMessage = <
           draft instanceof ImageMessageDraft
             ? { _tag: "chat.image", draft }
             : { _tag: "chat.text", draft };
-        const rumorId = isPubkey(myPubHex) ? outboxRumorId(op, myPubHex) : null;
+        const rumorId = outboxRumorId(op, currentPubkey);
         appendedRumorId = rumorId;
         const appended = appendLocalNostrMessage({
           contactId: String(selectedContact.id),
@@ -260,7 +264,7 @@ export const useSendChatMessage = <
           content: messageContent,
           wrapId: `pending:${clientId}`,
           rumorId,
-          pubkey: myPubHex,
+          pubkey: currentPubkey,
           createdAtSec,
           status: "pending",
           clientId,
@@ -364,7 +368,8 @@ export const useSendChatMessage = <
       chatDraft,
       chatSendIsBusy,
       clearAttachedListing,
-      currentNsec,
+      currentPubkey,
+      nsec,
       readReplyContext,
       replyContext,
       route.kind,

@@ -28,7 +28,7 @@ import { syncMuteListAtom } from "../../state/contacts/muteList";
 import { profileCacheAtom } from "../../state/contacts/profiles";
 import { contactsAtom } from "../../state/contacts/readModel";
 import { platformAtom } from "../../state/platform";
-import { currentNpubAtom, currentNsecAtom } from "../../state/session/session";
+import { currentNpubAtom } from "../../state/session/session";
 import {
   contactPaymentIntentAtom,
   payAmountAtom,
@@ -98,7 +98,7 @@ export const useOpenContactPay = (navigate: ContactsNavigate) => {
 /** Blocks or unblocks a pubkey on this device and publishes the mute list, best effort. */
 export const useSetPubkeyBlocked = () => {
   const { kv } = useAtomValue(platformAtom);
-  const currentNsec = useAtomValue(currentNsecAtom);
+  const currentNpub = useAtomValue(currentNpubAtom);
   const syncMuteList = useAtomValue(syncMuteListAtom);
   return React.useCallback(
     (pubkey: Pubkey, blocked: boolean) => {
@@ -111,9 +111,9 @@ export const useSetPubkeyBlocked = () => {
         payload: { pubkey },
       });
       // The local block list applies either way; the mute list is best effort.
-      if (currentNsec) void syncMuteList();
+      if (currentNpub) void syncMuteList();
     },
-    [currentNsec, kv, syncMuteList],
+    [currentNpub, kv, syncMuteList],
   );
 };
 

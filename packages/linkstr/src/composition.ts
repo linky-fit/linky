@@ -4,7 +4,7 @@ import { AppData } from "./appData/AppData";
 import { AppMessages } from "./appMessages/AppMessages";
 import { BankOffers } from "./bankOffers/BankOffers";
 import { Chat } from "./chat/Chat";
-import type { NostrSecretKey } from "./domain/primitives";
+import type { SigningCredentials } from "./services/LinkstrIdentity";
 import { HandledWrapStore } from "./inbox/HandledWrapStore";
 import { InboxCursorStore } from "./inbox/InboxCursorStore";
 import { WrapInbox } from "./inbox/WrapInbox";
@@ -15,6 +15,7 @@ import { NostrConnectClient } from "./nostrConnect/NostrConnectClient";
 import { Outbox } from "./outbox/Outbox";
 import { OutboxStore } from "./outbox/OutboxStore";
 import { PaymentNotices } from "./paymentNotices/PaymentNotices";
+import { PrivateContacts } from "./privateContacts/PrivateContacts";
 import { Profiles } from "./profiles/Profiles";
 import { ProfileWatch } from "./profiles/ProfileWatch";
 import { Reactions } from "./reactions/Reactions";
@@ -25,22 +26,22 @@ import type { NostrTransport } from "./services/NostrTransport";
 import { RelayPolicy, type RelayPolicyService } from "./services/RelayPolicy";
 import type { WatchCoverageStore } from "./watch/WatchCoverageStore";
 
-export interface LinkstrServicesConfig extends RelayPolicyService {
-  readonly secretKey: NostrSecretKey;
-  /**
-   * Taken as-is: the composition root decorates it first (inspector/health
-   * taps, test fakes) when it wants observability.
-   */
-  readonly transport: Layer.Layer<NostrTransport>;
-  /** Durable outbox job storage; defaults to non-durable in-memory storage. */
-  readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
-  /** Durable inbox cursor storage; defaults to non-durable in-memory storage. */
-  readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
-  /** Wraps handled for good, skipped before decrypting; without it every backfill unwraps again. */
-  readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
-  /** What each relay already replayed to the profile and listings watches; without it that is kept in memory. */
-  readonly watchCoverageStore?: Layer.Layer<WatchCoverageStore> | undefined;
-}
+export type LinkstrServicesConfig = RelayPolicyService &
+  SigningCredentials & {
+    /**
+     * Taken as-is: the composition root decorates it first (inspector/health
+     * taps, test fakes) when it wants observability.
+     */
+    readonly transport: Layer.Layer<NostrTransport>;
+    /** Durable outbox job storage; defaults to non-durable in-memory storage. */
+    readonly outboxStore?: Layer.Layer<OutboxStore> | undefined;
+    /** Durable inbox cursor storage; defaults to non-durable in-memory storage. */
+    readonly inboxCursorStore?: Layer.Layer<InboxCursorStore> | undefined;
+    /** Wraps handled for good, skipped before decrypting; without it every backfill unwraps again. */
+    readonly handledWrapStore?: Layer.Layer<HandledWrapStore> | undefined;
+    /** What each relay already replayed to the profile and listings watches; without it that is kept in memory. */
+    readonly watchCoverageStore?: Layer.Layer<WatchCoverageStore> | undefined;
+  };
 
 /**
  * The one place that knows how to assemble the vertical services over the
@@ -69,6 +70,7 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
       Layer.provide(config.inboxCursorStore ?? InboxCursorStore.inMemory),
       Layer.provide(config.handledWrapStore ?? Layer.empty),
     ),
+    PrivateContacts.layer,
     Profiles.layer,
     Layer.mergeAll(ProfileWatch.layer, Listings.layer).pipe(
       Layer.provide(config.watchCoverageStore ?? Layer.empty),
@@ -81,7 +83,9 @@ export const linkstrServices = (config: LinkstrServicesConfig) =>
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        LinkstrIdentity.fromSecretKey(config.secretKey),
+        config.signer
+          ? Layer.succeed(LinkstrIdentity, config.signer)
+          : LinkstrIdentity.fromSecretKey(config.secretKey),
         RelayPolicy.fixed({
           dmRelays: config.dmRelays,
           appMessageFallback: config.appMessageFallback,

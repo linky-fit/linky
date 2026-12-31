@@ -304,7 +304,7 @@ export const sk = {
     "Kontakty, správy a nastavenia sa natrvalo odstránia. Týmto seedom už Linky neotvoríte. Vaše adresy @linky.fit prestanú prijímať nové platby. Meno už nebude možné znova použiť.\n\nNajprv synchronizujte a zavrite ostatné zariadenia, dokončite platby a vyberte peniaze zo všetkých mincovní.",
   deleteDetails: "Čo zostane",
   deleteRetention:
-    "Linky požiada servery Nostr o odstránenie verejného profilu, inzerátov (vrátane tých odovzdaných ďalej) a predvoľby hotovosti. Nedostupné servery nemusia žiadosť dostať a staršie aplikácie môžu údaje znova zverejniť.\n\nSeed si nechajte pre Fazole. Zdieľané záznamy peňaženky a chat s podporou Fazole zostanú. Linky uchová odtlačky proti opätovnému použitiu a záznamy na overenie a vyzdvihnutie oneskorených platieb. Adries u iných služieb sa odstránenie netýka. Linky odhlási upozornenia tejto identity.\n\nServery môžu šifrovanú históriu odstrániť neskôr, bez zaručeného termínu. Staršie aplikácie, servery Nostr, mincovne a príjemcovia si môžu ponechať kópie.",
+    "Linky požiada servery Nostr o odstránenie verejného profilu, inzerátov (vrátane tých odovzdaných ďalej) a predvoľby hotovosti. Pošle aj prázdny šifrovaný zoznam kontaktov, ktorý nahradí ten pôvodný. Nedostupné servery nemusia žiadosť dostať a staršie aplikácie môžu údaje znova zverejniť.\n\nSeed si nechajte pre Fazole. Zdieľané záznamy peňaženky a chat s podporou Fazole zostanú. Linky uchová odtlačky proti opätovnému použitiu a záznamy na overenie a vyzdvihnutie oneskorených platieb. Adries u iných služieb sa odstránenie netýka. Linky odhlási upozornenia tejto identity.\n\nServery môžu šifrovanú históriu odstrániť neskôr, bez zaručeného termínu. Staršie aplikácie, servery Nostr, mincovne a príjemcovia si môžu ponechať kópie.",
   deleteType: "Na potvrdenie napíšte DELETE",
   deleteSync:
     "Počkajte na synchronizáciu všetkých serverov Evolu. Zapnite vypnuté servery a skúste to znova s trvalým úložiskom.",
@@ -312,6 +312,8 @@ export const sk = {
     "Počkajte, kým vypršia otvorené faktúry, vyzdvihnite prichádzajúce platby a skúste to znova.",
   deleteFunds:
     "Skontrolujte všetky mincovne, čakajúce platby, prevody, pravidelné platby a registrácie adries. Žiadne peniaze sa nepresunuli.",
+  deleteDisconnectSigner:
+    "Pred odstránením účtu odpojte podpisovú aplikáciu v Nastaveniach → Identita Nostr. Šifrovaný zoznam kontaktov pre identitu z podpisovej aplikácie zostane na relayoch Nostru.",
   deleteIdentity:
     "Overte účet a najprv zálohujte a odstráňte vlastnú identitu.",
   deleteRetry:
@@ -341,6 +343,26 @@ export const sk = {
   masterKeysHide: "Skryť",
   pasteCustomNostrKeys: "Vložiť vlastnú Nostr identitu",
   switchToDefaultIdentity: "Prepnúť späť na odvodenú identitu",
+  signerTitle: "Podpisová aplikácia Nostr",
+  signerConnect: "Pripojiť podpisovú aplikáciu Nostr",
+  signerReconnect: "Znovu pripojiť aplikáciu",
+  signerDisconnect: "Odpojiť aplikáciu",
+  signerChoose: "Vyberte podpisovú aplikáciu Nostr",
+  signerMissing:
+    "Nainštalujte si aplikáciu s podporou NIP-55, napríklad Amber, a skúste to znova.",
+  signerNewWallet:
+    "Vytvorí novú peňaženku Linky s vlastným seedom. Existujúcu peňaženku najprv obnovte.",
+  signerActive:
+    "Podpisová aplikácia je pripojená na tomto zariadení. Odpojením sa vrátite k predošlej identite.",
+  signerPermissions:
+    "Vyberte dôveryhodnú aplikáciu. Podpisová aplikácia vidí verejné kľúče vašich kontaktov, aby ich mohla zašifrovať pre túto identitu. Povoľte a uložte všetky požadované oprávnenia na podpisovanie a šifrovanie. Nové správy sa synchronizujú s vaším účtom Linky.",
+  signerFailed:
+    "Pripojenie zlyhalo. Skontrolujte oprávnenia na podpisovanie, šifrovanie a dešifrovanie.",
+  signerUnavailable:
+    "Podpisová aplikácia nedokázala dokončiť požiadavku. Pripojte ju znova v Nastaveniach → Identita Nostr.",
+  signerLocalKeyRequired: "Táto akcia vyžaduje miestny kľúč Nostr.",
+  signerLimitations:
+    "Kľúč Nostr zostane v podpisovej aplikácii. Správy a úpravy profilu fungujú. Funkcie vyžadujúce miestny kľúč vrátane zamknutých tokenov, platieb cez priateľa, nahrávania súborov, hľadania v okolí a šifrovaných ponúk nie sú dostupné. Na prijatie čakajúcich platieb viazaných na predchádzajúcu identitu odpojte podpisovú aplikáciu.",
   copyNsec: "Kopírovať nsec",
   nostrIdentityUsingDerived: "Používate identitu vytvorenú v Linky.",
   nostrIdentityUsingCustom: "Používate vlastnú Nostr identitu.",
@@ -958,6 +980,7 @@ export const sk = {
   contactsSelectHint: "Vyber kontakt, s ktorým chceš písať alebo platiť",
   collaborationSelectHint: "Vyber, ako chceš obchodovať s priateľmi",
   settingsSelectHint: "Vyber nastavenie, ktoré chceš zmeniť",
+  addressBook: "Adresár",
   contactsSearchPlaceholder: "Vyhľadať kontakt",
   contactsSearchClear: "Vymazať vyhľadávanie",
   contactsFilterRemove: "Zrušiť filter {filter}",
@@ -1093,6 +1116,10 @@ export const sk = {
   contactLoadQr: "Načítať QR kontaktu",
   search: "Vyhľadať",
   contactSearching: "Hľadám...",
+  chooseNostrContacts: "Vybrať zo zoznamov na Nostre",
+  nostrContactsEmpty: "V zoznamoch na Nostre nie sú žiadne nové kontakty.",
+  nostrContactsFailed:
+    "Zoznamy na Nostre sa nepodarilo načítať. Skús to znova.",
   contactSearchLabel: "Vyhľadať kontakt",
   contactSearchPlaceholder: "npub, NIP-05 alebo rezervované meno",
   contactSearchEmpty: "Zadajte, koho hľadať.",

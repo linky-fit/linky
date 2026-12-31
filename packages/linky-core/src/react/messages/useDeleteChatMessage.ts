@@ -2,7 +2,7 @@ import {
   ClientId,
   DeleteMessageDraft,
   OutboxRef,
-  Pubkey,
+  type Pubkey,
   RumorId,
 } from "@linky-fit/linkstr";
 import { useLinkstrCommands } from "@linky-fit/linkstr-react";
@@ -19,13 +19,12 @@ import type {
   ContactIdentityRowLike,
   LocalNostrMessage,
 } from "../../types/appTypes";
-import { resolveNostrChatIdentity } from "../../lib/contactIdentity";
+import { contactPubkey } from "../../lib/contactIdentity";
 
-const isPubkey = Schema.is(Pubkey);
 const isRumorId = Schema.is(RumorId);
 
 interface UseDeleteChatMessageParams<TContact extends ContactIdentityRowLike> {
-  currentNsec: string | null;
+  currentPubkey: Pubkey | null;
   markLocalNostrMessageDeleted: (
     message: LocalNostrMessage,
   ) => Promise<WriteOutcome>;
@@ -41,7 +40,7 @@ interface UseDeleteChatMessageParams<TContact extends ContactIdentityRowLike> {
  * never got a rumor id (nothing was enqueued for it) is only marked locally.
  */
 export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
-  currentNsec,
+  currentPubkey,
   markLocalNostrMessageDeleted,
   selectedContact,
   setStatus,
@@ -63,19 +62,19 @@ export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
           await markDeleted("chatDeleteFailed");
           return;
         }
-        if (!currentNsec) {
+        if (!currentPubkey) {
           setStatus(t("profileMissingNpub"));
           return;
         }
-        const identity = selectedContact
-          ? await resolveNostrChatIdentity(currentNsec, selectedContact)
+        const contactPubHex = selectedContact
+          ? contactPubkey(selectedContact)
           : null;
-        if (!identity || !isPubkey(identity.contactPubHex)) {
+        if (!contactPubHex) {
           throw new LocalizedError("chatDeleteNoRecipient");
         }
         const clientId = ClientId.make(makeLocalId());
         const draft = new DeleteMessageDraft({
-          to: identity.contactPubHex,
+          to: contactPubHex,
           deleteOf: rumorId,
           deleteOfKind: parsePrivateImageMessage(message.content)
             ? "image"
@@ -110,7 +109,7 @@ export const useDeleteChatMessage = <TContact extends ContactIdentityRowLike>({
       }
     },
     [
-      currentNsec,
+      currentPubkey,
       enqueueOutbox,
       markLocalNostrMessageDeleted,
       selectedContact,

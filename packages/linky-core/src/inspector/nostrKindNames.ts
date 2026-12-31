@@ -3,6 +3,7 @@
 const NOSTR_KIND_NAMES: Record<number, string> = {
   0: "profile",
   1: "note",
+  3: "follow list",
   5: "delete",
   7: "reaction",
   14: "chat message",
@@ -12,6 +13,7 @@ const NOSTR_KIND_NAMES: Record<number, string> = {
   10002: "relay list",
   10019: "Nutzap preferences",
   10050: "DM inbox relays",
+  30000: "follow set",
   30315: "status",
   34133: "listings",
   38000: "mint recommendation",

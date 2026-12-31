@@ -1,6 +1,7 @@
 import type { NostrIdentityRecord } from "@linky-fit/linksync";
 import { useLiveValue } from "@linky-fit/linksync/react";
 import { useAtomSuspense, useAtomValue } from "@linky-fit/linkstr-react";
+import { externalSignerAtom } from "../state/session/session";
 import React from "react";
 import {
   syncedNostrIdentityMatchesLocal,
@@ -30,7 +31,9 @@ export const useSyncedNostrIdentityToAdopt = (
 ): SyncedNostrIdentity | null => {
   const { kv } = useAtomValue(platformAtom);
   const row = useSyncedNostrIdentityRow();
+  const signer = useAtomValue(externalSignerAtom);
   return React.useMemo(() => {
+    if (signer) return null;
     const synced = row === null ? null : toSyncedNostrIdentity(row);
     if (synced === null) return null;
     const local = {
@@ -39,5 +42,5 @@ export const useSyncedNostrIdentityToAdopt = (
       switchedAtSec: getInitialNostrIdentitySwitchedAtSec(kv),
     };
     return syncedNostrIdentityMatchesLocal(synced, local) ? null : synced;
-  }, [currentNsec, kv, row]);
+  }, [currentNsec, kv, row, signer]);
 };

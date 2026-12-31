@@ -24,6 +24,7 @@ import {
   npubToHex,
   sendDirectMessage,
   waitForMuteListOnRelay,
+  waitForPrivateContacts,
   watchNostrInbox,
 } from "./helpers/relay";
 import { expectRoute, openRoute } from "./helpers/routes";
@@ -75,6 +76,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
     const blockedRow = (on: Page) => on.getByTestId(`blocked-${hynekPubkey}`);
     await openRoute(secondPage, "contacts");
     await expect(card(secondPage)).toBeVisible({ timeout: 30_000 });
+    await waitForPrivateContacts(dave.nsec, [hynekPubkey]);
     await openBlockedPage(secondPage);
 
     await test.step("deleting offers to block, and blocking publishes the mute list", async () => {
@@ -87,6 +89,7 @@ test("blocks a deleted contact from the toast and unblocks it in Settings, on bo
       await expectRoute(page, "contacts");
       await page.getByRole("button", { name: "Block", exact: true }).click();
       await waitForMuteListOnRelay(dave.nsec, hynekPubkey);
+      await waitForPrivateContacts(dave.nsec, []);
     });
 
     // Only a message newer than the deletion restores the contact, and the steps above take under a second.

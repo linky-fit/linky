@@ -13,6 +13,7 @@ import {
 import { myProfileMetadataAtom } from "@linky-fit/linky-core/state/contacts/profiles";
 import { platformAtom } from "@linky-fit/linky-core/state/platform";
 import {
+  externalSignerAtom,
   currentNpubAtom,
   currentPubkeyAtom,
 } from "@linky-fit/linky-core/state/session/session";
@@ -25,7 +26,7 @@ import { useEffect, useRef } from "react";
 const setting = liveSettingAtom("voiceCalls");
 const preference = Atom.readable((get) =>
   // An unavailable install neither uses nor changes the identity's call advertisement.
-  isFeatureEnabled("voiceCalls")
+  !get(externalSignerAtom) && isFeatureEnabled("voiceCalls")
     ? Option.getOrUndefined(AsyncResult.value(get(setting)))
     : null,
 );

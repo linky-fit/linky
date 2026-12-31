@@ -1,15 +1,12 @@
 import { Context, Duration, Effect, Layer, Result, Schema } from "effect";
-import type {
-  AllRelaysUnreachable,
-  NoRelayAcceptedEvent,
-} from "../domain/errors";
-import { NoReadRelaysConfigured } from "../domain/errors";
+import type { NoRelayAcceptedEvent } from "../domain/errors";
+import { NoReadRelaysConfigured, SomeRelaysUnanswered } from "../domain/errors";
 import { RelayUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
 import type { NostrTags, SignedPlainEvent } from "../internal/nostrEvent";
 import { deliverPlainEvent } from "../internal/plainDelivery";
-import { fetchPlainEvents } from "../internal/plainFetch";
+import { fetchRawEvents, toPlainEvents } from "../internal/plainFetch";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import { RelayPolicy } from "../services/RelayPolicy";
@@ -112,10 +109,10 @@ export class RelayLists extends Context.Service<RelayLists>()(
           };
         }).pipe(inspectPlainOperation(inspector, "relayLists.publish", draft));
 
-      const fetchOwnRelayLists = ({ generalOnly = false } = {}): Effect.Effect<
-        FetchedRelayLists,
-        AllRelaysUnreachable | NoReadRelaysConfigured
-      > =>
+      const fetchOwnRelayLists = ({
+        generalOnly = false,
+        requireCompleteInbox = false,
+      } = {}) =>
         Effect.gen(function* () {
           const relays = [
             ...new Set([
@@ -124,41 +121,51 @@ export class RelayLists extends Context.Service<RelayLists>()(
             ]),
           ];
           if (relays.length === 0) return yield* new NoReadRelaysConfigured();
-          const events = yield* fetchPlainEvents(
+          const { events, failures } = yield* fetchRawEvents(
             context.transport,
             relays,
             {
-              kinds: generalOnly
-                ? [RELAY_LIST_KIND]
-                : [RELAY_LIST_KIND, DM_RELAY_LIST_KIND],
+              // A partial answer carrying only kind 10002 must not count as an empty inbox.
+              kinds:
+                generalOnly || requireCompleteInbox
+                  ? [RELAY_LIST_KIND]
+                  : [RELAY_LIST_KIND, DM_RELAY_LIST_KIND],
               authors: [context.identity.pubkey],
             },
             { perRelayTimeout: FETCH_PER_RELAY_TIMEOUT },
           );
-          const own = events.filter(
+          const own = toPlainEvents(events).filter(
             (event) => event.pubkey === context.identity.pubkey,
           );
           const relayList = newest(own, RELAY_LIST_KIND) ?? null;
           const writes = additionalWriteRelays(relayList ?? undefined, relays);
-          if (!generalOnly && writes.length) {
-            const more = yield* fetchPlainEvents(
+          const inboxRelays = requireCompleteInbox
+            ? [...relays, ...writes]
+            : writes;
+          if (!generalOnly && inboxRelays.length) {
+            const more = yield* fetchRawEvents(
               context.transport,
-              writes,
+              inboxRelays,
               {
                 authors: [context.identity.pubkey],
                 kinds: [DM_RELAY_LIST_KIND],
                 limit: 1,
               },
-              { perRelayTimeout: "2 seconds" },
+              {
+                perRelayTimeout: requireCompleteInbox
+                  ? FETCH_PER_RELAY_TIMEOUT
+                  : "2 seconds",
+              },
             ).pipe(
               Effect.catch((error) =>
                 newest(own, DM_RELAY_LIST_KIND)
-                  ? Effect.succeed([])
+                  ? Effect.succeed({ events: [], failures: [] })
                   : Effect.fail(error),
               ),
             );
+            failures.push(...more.failures);
             own.push(
-              ...more.filter(
+              ...toPlainEvents(more.events).filter(
                 (event) => event.pubkey === context.identity.pubkey,
               ),
             );
@@ -166,6 +173,8 @@ export class RelayLists extends Context.Service<RelayLists>()(
           const dmRelayList = generalOnly
             ? null
             : (newest(own, DM_RELAY_LIST_KIND) ?? null);
+          if (requireCompleteInbox && !dmRelayList && failures.length)
+            return yield* new SomeRelaysUnanswered({ failures });
           return {
             result: new FetchedRelayLists({
               relays:
@@ -181,23 +190,40 @@ export class RelayLists extends Context.Service<RelayLists>()(
           };
         }).pipe(inspectPlainOperation(inspector, "relayLists.fetchOwn", null));
 
-      const ensureDmInbox = (relays: readonly RelayUrl[]) =>
+      const resolveDmInbox = (
+        relays: readonly RelayUrl[],
+        requireCompleteInbox: boolean,
+      ) =>
         Effect.gen(function* () {
-          const own = yield* fetchOwnRelayLists();
-          if (own.dmRelays !== null) return { result: false, eventIds: [] };
+          const own = yield* fetchOwnRelayLists({ requireCompleteInbox });
+          if (own.dmRelays !== null || !relays.length)
+            return { result: { lists: own, published: false }, eventIds: [] };
           const receipt = yield* deliverPlainEvent(context, {
             kind: DM_RELAY_LIST_KIND,
             tags: encodeDmRelayTags(relays),
             content: "",
           });
-          return { result: true, eventIds: [receipt.eventId] };
+          return {
+            result: {
+              lists: new FetchedRelayLists({
+                ...own,
+                dmRelays: relays,
+                dmRelaysUpdatedAt: receipt.sentAt,
+              }),
+              published: true,
+            },
+            eventIds: [receipt.eventId],
+          };
         }).pipe(
           inspectPlainOperation(inspector, "relayLists.ensureDmInbox", {
             relays,
           }),
         );
       return {
-        ensureDmInbox,
+        ensureDmInbox: (relays: readonly RelayUrl[]) =>
+          Effect.map(resolveDmInbox(relays, false), (r) => r.published),
+        resolveDmInbox: (relays: readonly RelayUrl[]) =>
+          Effect.map(resolveDmInbox(relays, true), (r) => r.lists),
         publishRelayLists,
         fetchOwnRelayLists,
         fetchPeerPreferences: (peer: Pubkey, hints?: readonly RelayUrl[]) =>

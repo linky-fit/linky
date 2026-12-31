@@ -1,3 +1,4 @@
+import type { SignerApp } from "../platform/nip55Port";
 import type { NewAccountDraft } from "@linky-fit/linky-core/lib/accountSetup";
 import { createContext, useContext } from "react";
 
@@ -15,6 +16,7 @@ export type RestoreResult =
 export interface Onboarding {
   readonly busy: boolean;
   readonly draft: ProfileDraft | null;
+  readonly createWithSigner: (app: SignerApp) => Promise<boolean>;
   /** Drafts a new account; false when no seed could be made. */
   readonly createAccount: () => Promise<boolean>;
   readonly setName: (name: string) => void;

@@ -87,6 +87,31 @@ export type BlockChanges = ReadonlyMap<Pubkey, BlockChange>;
 
 const BLOCK_CHANGES_STORAGE_KEY = "linky.block_list_changes.v1";
 
+/** Keep the local identity's blocks and pending changes out of the signer's mute list. */
+export const withSignerBlockList = (
+  kv: KeyValuePort,
+  pubkey: Pubkey,
+): KeyValuePort => {
+  const scoped = (key: string) =>
+    key === BLOCK_CHANGES_STORAGE_KEY ||
+    key === BLOCKED_NOSTR_PUBKEYS_STORAGE_KEY
+      ? key + ":" + pubkey
+      : key;
+  return {
+    ...kv,
+    getItem: (key) => kv.getItem(scoped(key)),
+    setItem: (key, value) => kv.setItem(scoped(key), value),
+    trySetItem: (key, value) => kv.trySetItem(scoped(key), value),
+    removeItem: (key) => kv.removeItem(scoped(key)),
+    ...(kv.onChangedElsewhere
+      ? {
+          onChangedElsewhere: (key: string, listener: () => void) =>
+            kv.onChangedElsewhere!(scoped(key), listener),
+        }
+      : {}),
+  };
+};
+
 const StoredBlockChanges = Schema.Record(
   Schema.String,
   Schema.Struct({

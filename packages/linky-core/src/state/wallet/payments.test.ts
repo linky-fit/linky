@@ -368,7 +368,6 @@ const setup = ({
     defaultMint: MINT_URL,
     lnurlProxyOrigin: null,
     currentNpub,
-    currentNsec: "nsec-test",
     isOnline,
     linkshu,
     linkstr,

@@ -1,6 +1,7 @@
 import type { LinkauthAssertion, LinkauthTemplate } from "@linky-fit/linkauth";
 import { wrapAssertion } from "@linky-fit/linkauth/signer";
 import {
+  signExternal,
   LinkstrIdentity,
   NostrTransport,
   SignedPlainEvent,
@@ -20,8 +21,12 @@ export const signSiteLogin = (
 
 /** Signs the login template with the linkstr identity's main key. */
 export const signSiteLoginAsIdentity = (template: LinkauthTemplate) =>
-  Effect.map(LinkstrIdentity, ({ secretKey }) =>
-    signSiteLogin(template, secretKey),
+  Effect.flatMap(LinkstrIdentity, (identity) =>
+    "secretKey" in identity
+      ? Effect.succeed(signSiteLogin(template, identity.secretKey))
+      : Effect.promise(() =>
+          signExternal(identity, { ...template, created_at: nowSeconds() }),
+        ),
   );
 
 export interface SiteLoginDelivery {

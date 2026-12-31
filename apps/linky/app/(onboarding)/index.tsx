@@ -12,6 +12,7 @@ import {
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { OnboardingStep } from "../../src/onboarding/OnboardingChrome";
+import { SignerPicker } from "../../src/settings/identity/SignerPicker";
 import { useOnboarding } from "../../src/onboarding/onboarding";
 
 const legalLinks = [
@@ -22,10 +23,12 @@ const legalLinks = [
 export default function Welcome() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { busy, createAccount } = useOnboarding();
+  const { busy, createAccount, createWithSigner } = useOnboarding();
+  const [signerFailed, setSignerFailed] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const create = async () => {
+    setSignerFailed(false);
     setFailed(false);
     if (await createAccount()) router.push("/name");
     else setFailed(true);
@@ -77,6 +80,14 @@ export default function Welcome() {
                 </Link>
               ))}
             </Row>
+            {signerFailed && <Notice tone="danger" title={t("signerFailed")} />}
+            <SignerPicker
+              onboarding
+              onSelect={async (app) => {
+                setFailed(false);
+                setSignerFailed(!(await createWithSigner(app)));
+              }}
+            />
           </>
         )
       }
