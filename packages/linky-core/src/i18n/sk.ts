@@ -1697,19 +1697,51 @@ export const sk = {
   siteLoginSupportsLinkyHint:
     "Namiesto toho použi tlačidlo na prihlásenie cez Linky priamo na {site}. Takýto prihlasovací kód môže ukázať akákoľvek stránka, preto ho Linky pre {site} neschváli.",
   connectedApps: "Pripojené aplikácie",
+  connectedAppsTitle: "Pripojené aplikácie cez Nostr",
+  connectedApp: "Pripojená aplikácia",
   connectedAppsEmpty: "Žiadne pripojené aplikácie",
-  connectedAppsIntro:
-    "Používajte svoju identitu z Linky v ďalších aplikáciách na Nostri. Kľúč zostáva v tomto zariadení a Linky aplikáciám odpovedá, len keď je otvorená. Na telefóne musí byť na obrazovke, druhú aplikáciu preto používajte na inom zariadení.",
+  connectedAppsEmptyHint:
+    "Naskenujte prihlasovací kód inej aplikácie na Nostri alebo vytvorte odkaz a vložte ho do nej.",
   connectedAppUnnamed: "Aplikácia bez názvu",
+  connectedAppUnverified: "Uvádza sama aplikácia, neoverené",
+  connectedAppSince: "Pripojené {date}",
+  connectedAppApproveAll: "Schvaľovať všetko",
+  connectedAppApproveAllWarning:
+    "Aplikácia potom môže bez pýtania čítať všetky vaše súkromné správy, aj budúce, a konať vo vašom mene.",
+  connectedAppReadWarning:
+    "Aplikácia potom môže bez pýtania čítať všetky vaše súkromné správy, aj budúce.",
+  connectedAppWithoutAsking: "Smie bez pýtania",
+  connectedAppPosts: "Zverejňovať príspevky",
+  connectedAppComments: "Komentovať",
+  connectedAppReacts: "Reagovať",
+  connectedAppReposts: "Preposielať príspevky",
+  connectedAppLogsInToRelays: "Prihlasovať sa k relayom",
+  connectedAppPublishesArticles: "Zverejňovať články",
+  connectedAppDeletesPosts: "Mazať vaše príspevky",
+  connectedAppChangesFollows: "Meniť zoznam sledovaných",
+  connectedAppUploads: "Nahrávať a mazať súbory",
+  connectedAppRequestsZaps: "Žiadať o zapy",
+  connectedAppMessages: "Súkromné správy",
+  connectedAppReadsMessages: "Čítať súkromné správy",
+  connectedAppSendsMessages: "Posielať súkromné správy",
+  connectedAppEncrypts: "Šifrovať správy",
+  connectedAppOtherKinds: "Ostatné druhy udalostí",
+  connectedAppKind: "Druh {kind}",
+  connectedAppAlwaysAsks: "Vždy sa najprv opýta",
+  connectedAppAllow: "Povoliť",
   connectedAppsCreateLink: "Vytvoriť prihlasovací odkaz",
+  connectedAppsLink: "Prihlasovací odkaz",
   connectedAppsLinkHint:
     "V druhej aplikácii zvoľte prihlásenie cez bunker alebo vzdialený podpis (remote signer) a vložte tento odkaz. Funguje raz a pre toho, kto ho použije prvý, preto ho dajte iba tejto aplikácii.",
-  connectedAppsLinkWaiting: "Čakám na aplikáciu…",
+  connectedAppsLinkAllows:
+    "Aplikácia potom môže vo vašom mene bez pýtania zverejňovať príspevky, komentovať, reagovať, preposielať a prihlasovať sa k relayom.",
+  connectedAppsLinkWaiting: "Nechajte otvorené, kým sa aplikácia nepripojí.",
   connectedAppsExternalSigner:
     "Váš kľúč je v podpisovej aplikácii. Ďalšie aplikácie pripojte priamo k nej.",
-  connectedAppConnected: "Aplikácia {app} je pripojená",
+  connectedAppConnected: "Pripojené: {app}",
   connectedAppDisconnect: "Odpojiť",
-  connectedAppDisconnected: "Aplikácia {app} je odpojená",
+  connectedAppDisconnectArmedHint: "Na odpojenie kliknite ešte raz.",
+  connectedAppDisconnected: "Odpojené: {app}",
   signerAlwaysNotSaved:
     "Povolené len tentoraz, pretože zariadenie nedokázalo povolenie uložiť.",
   connectedAppsNotSaved:
@@ -1720,14 +1752,20 @@ export const sk = {
   connectAppStartedHere:
     "Pripojte ju, len ak ste s pripojením sami začali v danej aplikácii. Názov a adresu uvádza sama aplikácia, Linky ich nevie overiť.",
   connectAppKeepOpen:
-    "Linky aplikácii odpovedá, len keď je otvorená, na telefóne len keď je na obrazovke. Odpojiť ju môžete v Nastaveniach, Pripojené aplikácie.",
+    "Linky aplikácii odpovedá, keď je otvorená na ktoromkoľvek vašom zariadení, na telefóne len keď je na obrazovke. Čo aplikácia smie, zmeníte v Nastaveniach, Pripojené aplikácie. Tam ju môžete aj odpojiť.",
   connectAppConfirm: "Pripojiť",
   connectAppUndelivered: "Aplikáciu sa cez jej relaye nepodarilo kontaktovať.",
+  signerActionNote: "Zverejniť príspevok",
+  signerActionComment: "Zverejniť komentár",
+  signerActionReaction: "Reagovať na príspevok",
+  signerActionRepost: "Preposlať príspevok",
+  signerActionRelayLogin: "Prihlásiť sa k relayu",
   signerActionProfile: "Zmeniť váš profil",
   signerActionFollows: "Zmeniť zoznam sledovaných",
   signerActionMessage: "Poslať súkromnú správu",
   signerActionDelete: "Zmazať vaše príspevky",
   signerActionRelays: "Zmeniť vaše relaye",
+  signerActionNutzaps: "Zmeniť nastavenia nutzapov",
   signerActionArticle: "Zverejniť článok",
   signerActionUpload: "Nahrať alebo zmazať súbor",
   signerActionZap: "Požiadať o zap",
@@ -1737,7 +1775,7 @@ export const sk = {
   signerPromptDated: "Bude mať dátum {date}",
   signerPromptPeer: "Konverzácia s {peer}",
   signerPromptDecryptWarning:
-    "Voľba „Vždy povoliť“ aplikácii umožní čítať všetky vaše súkromné správy, aj budúce.",
+    "Voľba „Vždy povoliť“ aplikácii umožní čítať všetky vaše súkromné správy, aj budúce, cez ktorékoľvek vaše zariadenie.",
   signerPromptSensitiveWarning:
     "Toto môže zmeniť váš verejný profil alebo to, kam chodia vaše platby a správy. Skôr než to povolíte, skontrolujte to.",
   signerAllowOnce: "Povoliť raz",

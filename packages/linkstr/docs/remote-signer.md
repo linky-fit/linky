@@ -28,7 +28,7 @@ Interrupting a pairing nobody used makes its link worthless.
 ```ts
 import { Effect } from "effect";
 import {
-  BASIC_SIGNER_PERMISSIONS,
+  isSignerPermissionGranted,
   RemoteSigner,
   signerPermission,
   type AuthorizeSignerRequest,
@@ -36,6 +36,7 @@ import {
 } from "@linky-fit/linkstr";
 
 declare const connection: SignerConnection;
+declare const granted: ReadonlyArray<string>;
 /** Closes the question and resolves to "ignore" when the signal aborts. */
 declare const askUser: AuthorizeSignerRequest;
 
@@ -43,7 +44,7 @@ const program = Effect.flatMap(RemoteSigner, (signer) =>
   signer.serve({
     connection,
     authorize: async (request, signal) =>
-      BASIC_SIGNER_PERMISSIONS.includes(signerPermission(request))
+      isSignerPermissionGranted(granted, signerPermission(request))
         ? "allow"
         : askUser(request, signal),
   }),
@@ -80,7 +81,15 @@ Refused whatever `authorize` says:
 - signing kinds 27235 (HTTP credentials, which open the user's own services), 24139 and 24138 (logins with an approval of their own)
 - a decryption whose text carries ecash or the key of a NIP-60 wallet: whoever reads it can spend it. For NIP-04 this stops only honest apps: its ciphertext is not authenticated, so an app can garble a message until the check no longer sees the token
 
-`BASIC_SIGNER_PERMISSIONS` covers what clients sign all the time: notes, reposts, reactions, comments and relay authentication. `isRememberableSignerPermission` is false for the profile, relay lists and nutzap info, where one bad event redirects payments or messages: ask every time. Before remembering a decrypt permission, tell the user it opens all their private messages.
+### What needs no question
+
+Store what the user allowed for good as a list of permissions, and let `isSignerPermissionGranted(granted, permission)` decide whether it covers a request.
+
+- `BASIC_SIGNER_PERMISSIONS` is the list to start a connection with. It covers what clients sign all the time: notes, reposts, reactions, comments and relay authentication.
+- `ALL_SIGNER_PERMISSIONS` is one more entry that covers everything. Add it beside the single permissions, and they hold again once you remove it.
+- The profile, relay lists and nutzap info are never covered, because one bad event redirects payments or messages. `isRememberableSignerPermission` is false for them, so offer no lasting permission.
+
+Before you store a decrypt permission or `ALL_SIGNER_PERMISSIONS`, tell the user it opens all their private messages.
 
 ## Wire format
 

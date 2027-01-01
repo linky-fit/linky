@@ -27,6 +27,20 @@ export const isRememberableSignerPermission = (permission: string): boolean =>
   !ASKED_EVERY_TIME.includes(permission);
 
 /**
+ * Grants everything the user may allow for good. It sits beside the single
+ * permissions, so they still hold once it is removed.
+ */
+export const ALL_SIGNER_PERMISSIONS = "*";
+
+/** Whether what the user allowed for good answers a request without asking. */
+export const isSignerPermissionGranted = (
+  granted: ReadonlyArray<string>,
+  permission: string,
+): boolean =>
+  isRememberableSignerPermission(permission) &&
+  (granted.includes(permission) || granted.includes(ALL_SIGNER_PERMISSIONS));
+
+/**
  * Kinds never signed for a connected client: HTTP credentials open the user's
  * own services, and the two login kinds have an approval of their own.
  */

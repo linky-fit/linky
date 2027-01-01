@@ -31,11 +31,7 @@ export interface AppConnectionRequest {
   /** The link's relays this build connects to. */
   readonly relays: ReadonlyArray<RelayUrl>;
   readonly phase:
-    | "confirm"
-    | "sending"
-    | "connected"
-    | "undelivered"
-    | "notSaved";
+    "confirm" | "sending" | "connected" | "undelivered" | "notSaved";
 }
 
 export const appConnectionRequestAtom = Atom.keepAlive(
@@ -201,7 +197,7 @@ export const connectedAppsServerAtom = Atom.make((get) => {
   const pairing = get(openPairingAtom)?.pairing;
   const request = get(appConnectionRequestAtom);
   const ids = new Set([
-    ...get(connectedAppsAtom).map(({ id }) => id),
+    ...(get(connectedAppsAtom) ?? []).map(({ id }) => id),
     ...(pairing ? [pairing.id] : []),
     ...(request?.phase === "sending" ? [request.id] : []),
   ]);

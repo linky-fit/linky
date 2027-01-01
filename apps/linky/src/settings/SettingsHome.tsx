@@ -70,6 +70,7 @@ const OPENS = {
     "chatStorage",
   ],
   mints: ["mints", "mint", "mintNew"],
+  settingsConnectedApps: ["settingsConnectedApps", "settingsConnectedApp"],
   advanced: [
     "advanced",
     "advancedInspector",
@@ -362,6 +363,7 @@ function SettingsHomeBody({
           { kind: "settingsConnectedApps" },
           "Share2",
           t("connectedApps"),
+          { opens: OPENS.settingsConnectedApps },
         )}
         <DeleteAccountRow />
         <SignOutRow

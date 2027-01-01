@@ -1,5 +1,6 @@
 import type { AtomRegistry } from "@linky-fit/linkstr-react";
 import {
+  isSignerPermissionGranted,
   signerPermission,
   type SignerDecision,
   type SignerRequest,
@@ -58,7 +59,8 @@ export const authorizeSignerRequest = (
   const app = connectedAppOf(registry, appId);
   if (app === undefined) return Promise.resolve("ignore");
   const permission = signerPermission(request);
-  if (app.permissions.includes(permission)) return Promise.resolve("allow");
+  if (isSignerPermissionGranted(app.permissions, permission))
+    return Promise.resolve("allow");
   const prompts = registry.get(signerPromptsAtom);
   if (prompts.filter((prompt) => prompt.appId === appId).length >= MAX_PROMPTS)
     return Promise.resolve("ignore");
@@ -82,13 +84,14 @@ export const authorizeSignerRequest = (
 export type SignerAnswer = "once" | "always" | "reject" | "disconnect";
 
 /**
- * Answers the request at once. False when storage then refused the disconnect
- * or the permission.
+ * Answers the request at once. `always` grants `grants` and answers what waits
+ * for them. False when storage then refused the disconnect or the grant.
  */
 export const answerSignerPrompt = async (
   registry: AtomRegistry.AtomRegistry,
   { appId, key, permission }: SignerPrompt,
   answer: SignerAnswer,
+  grants: ReadonlyArray<string> = [permission],
 ): Promise<boolean> => {
   reportAppLog({
     tag: "connectedApps.answered",
@@ -96,24 +99,28 @@ export const answerSignerPrompt = async (
     links: { pubkey: connectedAppOf(registry, appId)?.clientPubkey ?? [] },
     payload: { permission, answer },
   });
-  const settleAll = (decision: SignerDecision) =>
-    settlePrompts(
-      registry,
-      (prompt) => prompt.appId === appId && prompt.permission === permission,
-      decision,
-    );
   switch (answer) {
     case "once":
       settlePrompts(registry, (prompt) => prompt.key === key, "allow");
       return true;
     case "always": {
       settlePrompts(registry, (prompt) => prompt.key === key, "allow");
-      const saved = await allowConnectedApp(registry, appId, permission);
-      if (saved) settleAll("allow");
+      const saved = await allowConnectedApp(registry, appId, grants);
+      if (saved)
+        settlePrompts(
+          registry,
+          (prompt) =>
+            prompt.appId === appId && grants.includes(prompt.permission),
+          "allow",
+        );
       return saved;
     }
     case "reject":
-      settleAll("refuse");
+      settlePrompts(
+        registry,
+        (prompt) => prompt.appId === appId && prompt.permission === permission,
+        "refuse",
+      );
       return true;
     case "disconnect":
       settlePrompts(registry, (prompt) => prompt.appId === appId, "refuse");

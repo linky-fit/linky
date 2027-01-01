@@ -17,14 +17,14 @@ používá také v Google Play a musí se vejít do 500 znaků na jazyk.
 - Find, add and edit contacts in Settings → Address book.
 - Linky now saves your contacts’ public keys on Nostr, encrypted to your identity. You can also choose people from your Nostr lists when adding a contact.
 - Linky retries interrupted Cashu receives when the mint responds again.
-- Log in to other Nostr apps with Linky: scan their Nostr Connect code or make a link in Settings → Connected apps.
+- Log in to other Nostr apps with Linky: scan their Nostr Connect code or make a link in Settings → Connected apps. All your open devices show an app’s request, and you choose what each app may do without asking.
 
 ### cs-CZ
 
 - V Nastavení → Adresář můžeš vyhledávat, přidávat a upravovat kontakty.
 - Linky teď ukládá veřejné klíče tvých kontaktů na Nostr zašifrované pro tvou identitu. Při přidávání kontaktu můžeš vybírat i ze svých seznamů na Nostru.
 - Jakmile mint znovu odpovídá, Linky zopakuje přerušený příjem Cashu tokenů.
-- Přes Linky se přihlásíš do dalších aplikací na Nostru: kódem Nostr Connect, nebo odkazem z Nastavení → Připojené aplikace.
+- Přes Linky se přihlásíš do dalších aplikací na Nostru: kódem Nostr Connect, nebo odkazem z Nastavení → Připojené aplikace. Žádost aplikace ukážou všechna tvá otevřená zařízení a u každé aplikace si zvolíš, co smí bez ptaní.
 
 ## [26.12.5] - 2026-12-25
 
