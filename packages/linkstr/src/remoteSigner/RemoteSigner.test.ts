@@ -196,8 +196,9 @@ describe("RemoteSigner with nostr-tools' NIP-46 client", () => {
         expect(yield* Effect.promise(() => refused)).toBe(
           "rejected by the user",
         );
-        yield* Effect.sleep("10 millis");
-        expect(closed.signal.aborted).toBe(true);
+        yield* Effect.promise(() =>
+          vi.waitFor(() => expect(closed.signal.aborted).toBe(true)),
+        );
         expect(sent).toHaveLength(4);
 
         // Another relay can bring the answer before the request.
