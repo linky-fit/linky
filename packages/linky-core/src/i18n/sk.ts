@@ -1762,7 +1762,7 @@ export const sk = {
   signerActionProfile: "Zmeniť váš profil",
   signerActionFollows: "Zmeniť zoznam sledovaných",
   signerActionMessage: "Poslať súkromnú správu",
-  signerActionDelete: "Zmazať vaše príspevky",
+  signerActionDelete: "Zmazať, čo ste zverejnili",
   signerActionRelays: "Zmeniť vaše relaye",
   signerActionNutzaps: "Zmeniť nastavenia nutzapov",
   signerActionArticle: "Zverejniť článok",

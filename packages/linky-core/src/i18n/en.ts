@@ -1745,7 +1745,7 @@ export const en = {
   signerActionProfile: "Change your profile",
   signerActionFollows: "Change your follow list",
   signerActionMessage: "Send a private message",
-  signerActionDelete: "Delete your posts",
+  signerActionDelete: "Delete what you published",
   signerActionRelays: "Change your relays",
   signerActionNutzaps: "Change your nutzap settings",
   signerActionArticle: "Publish an article",

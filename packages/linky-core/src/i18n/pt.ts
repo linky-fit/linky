@@ -1773,7 +1773,7 @@ export const pt = {
   signerActionProfile: "Alterar seu perfil",
   signerActionFollows: "Alterar sua lista de seguidos",
   signerActionMessage: "Enviar uma mensagem privada",
-  signerActionDelete: "Excluir suas publicações",
+  signerActionDelete: "Excluir o que você publicou",
   signerActionRelays: "Alterar seus relays",
   signerActionNutzaps: "Alterar suas configurações de nutzap",
   signerActionArticle: "Publicar um artigo",

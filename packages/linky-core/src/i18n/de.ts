@@ -1785,7 +1785,7 @@ export const de = {
   signerActionProfile: "Dein Profil ändern",
   signerActionFollows: "Deine Follow-Liste ändern",
   signerActionMessage: "Eine private Nachricht senden",
-  signerActionDelete: "Deine Beiträge löschen",
+  signerActionDelete: "Von dir Veröffentlichtes löschen",
   signerActionRelays: "Deine Relays ändern",
   signerActionNutzaps: "Deine Nutzap-Einstellungen ändern",
   signerActionArticle: "Einen Artikel veröffentlichen",
