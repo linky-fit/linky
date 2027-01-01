@@ -1,6 +1,6 @@
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { Context, Deferred, Duration, Effect, Layer, Queue } from "effect";
-import type { Filter } from "nostr-tools";
+import type { Event as NostrToolsEvent, Filter } from "nostr-tools";
 import type { RelayUrl } from "../domain/primitives";
 import { Inspector } from "../inspector/Inspector";
 import { inspectPlainOperation } from "../internal/inspectPlainOperation";
@@ -16,6 +16,7 @@ import {
 } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
 import {
+  decodeSignerResponse,
   decodeSignerRpc,
   encodeBunkerUri,
   encodeSignerResponse,
@@ -24,11 +25,13 @@ import {
   parseSignerRequest,
   performSignerRequest,
   signerConnectionKeys,
+  type SignerAnswered,
   type SignerRpc,
 } from "./codec";
 import type {
   AuthorizeSignerRequest,
   SignerConnection,
+  SignerDecision,
   SignerPairing,
   SignerPairingOptions,
   SignerRequest,
@@ -41,6 +44,8 @@ const RESUBSCRIBE_DELAY = Duration.seconds(5);
 /** Lets a request sent while the app was coming back still be answered. */
 const SINCE_MARGIN_SECONDS = 60;
 const MAX_SEEN_EVENTS = 1_000;
+/** How much later than its answer a request may still come, over a slower relay. */
+const ANSWER_MEMORY = Duration.seconds(10);
 const DECRYPTS: ReadonlySet<string> = new Set([
   "nip04_decrypt",
   "nip44_decrypt",
@@ -64,25 +69,31 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
           ? Effect.succeed(signingIdentity)
           : Effect.die(new Error("RemoteSigner needs a local key"));
 
-      /** RPCs addressed to `signer`, each event once; `live` completes when the relays listen. */
-      const openRpcFeed = (
+      /**
+       * RPCs addressed to `signer` and the responses it authored on any
+       * device, each event once; `live` completes when the relays listen.
+       */
+      const openFeed = (
         signer: LinkstrIdentityService,
         relays: ReadonlyArray<RelayUrl>,
         from: Pick<Filter, "authors">,
       ) =>
         Effect.gen(function* () {
-          const rpcs = yield* Effect.acquireRelease(
-            Queue.unbounded<SignerRpc>(),
+          const messages = yield* Effect.acquireRelease(
+            Queue.unbounded<SignerRpc | SignerAnswered>(),
             Queue.shutdown,
           );
           const seen = new Set<string>();
-          const onEvent = (raw: unknown) => {
-            const rpc = decodeSignerRpc(signer, raw);
-            if (rpc === null || seen.has(rpc.eventId)) return;
-            seen.add(rpc.eventId);
+          const onEvent = (event: NostrToolsEvent) => {
+            const message =
+              event.pubkey === signer.pubkey
+                ? decodeSignerResponse(signer, event)
+                : decodeSignerRpc(signer, event);
+            if (message === null || seen.has(message.eventId)) return;
+            seen.add(message.eventId);
             const [oldest] = seen;
             if (seen.size > MAX_SEEN_EVENTS && oldest) seen.delete(oldest);
-            Queue.offerUnsafe(rpcs, rpc);
+            Queue.offerUnsafe(messages, message);
           };
           const ready = yield* Effect.forEach(relays, (relay) =>
             Effect.gen(function* () {
@@ -95,6 +106,11 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
                       ...from,
                       kinds: [NOSTR_CONNECT_KIND],
                       "#p": [signer.pubkey],
+                      since: now - SINCE_MARGIN_SECONDS,
+                    },
+                    {
+                      kinds: [NOSTR_CONNECT_KIND],
+                      authors: [signer.pubkey],
                       since: now - SINCE_MARGIN_SECONDS,
                     },
                   ],
@@ -113,7 +129,7 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
           const live = Effect.all(ready, { concurrency: "unbounded" }).pipe(
             Effect.timeoutOption(SUBSCRIBE_WAIT),
           );
-          return { rpcs, live };
+          return { messages, live };
         });
 
       const respond = (
@@ -166,8 +182,8 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
       const withIdentityKey = (
         rpc: SignerRpc,
         identity: LinkstrIdentityService,
-        authorize: AuthorizeSignerRequest,
-      ): Effect.Effect<NostrConnectRpcResponse> =>
+        decide: (request: SignerRequest) => Effect.Effect<SignerDecision>,
+      ): Effect.Effect<NostrConnectRpcResponse | null> =>
         Effect.gen(function* () {
           const refuse = (error: string) => ({ id: rpc.id, error });
           const parsed = parseSignerRequest(rpc, yield* nowSeconds);
@@ -175,10 +191,9 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
           const request: SignerRequest = parsed.success;
           const refusal = signerRefusal(request);
           if (refusal !== null) return refuse(refusal);
-          const allowed = yield* Effect.tryPromise(() =>
-            authorize(request),
-          ).pipe(Effect.orElseSucceed(() => false));
-          if (!allowed) return refuse("rejected by the user");
+          const decision = yield* decide(request);
+          if (decision === "ignore") return null;
+          if (decision === "refuse") return refuse("rejected by the user");
           return yield* Effect.try(() => {
             const result = performSignerRequest(identity, request);
             return DECRYPTS.has(request.method) && carriesEcash(result)
@@ -187,11 +202,12 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
           }).pipe(Effect.orElseSucceed(() => refuse("invalid payload")));
         });
 
+      /** Null when the client is to hear nothing from this device. */
       const answer = (
         rpc: SignerRpc,
         identity: LinkstrIdentityService,
-        authorize: AuthorizeSignerRequest,
-      ): Effect.Effect<NostrConnectRpcResponse> => {
+        decide: (request: SignerRequest) => Effect.Effect<SignerDecision>,
+      ): Effect.Effect<NostrConnectRpcResponse | null> => {
         const reply = (result: string) =>
           Effect.succeed({ id: rpc.id, result });
         switch (rpc.method) {
@@ -206,13 +222,13 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
             // JSON for "keep the relays you have".
             return reply("null");
           default:
-            return withIdentityKey(rpc, identity, authorize);
+            return withIdentityKey(rpc, identity, decide);
         }
       };
 
       /** Answers `connection`'s client, starting with `first`, until it logs out. */
       const answerClient = (
-        rpcs: Queue.Dequeue<SignerRpc>,
+        messages: Queue.Dequeue<SignerRpc | SignerAnswered>,
         signer: LinkstrIdentityService,
         identity: LinkstrIdentityService,
         connection: SignerConnection,
@@ -220,9 +236,45 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
         first?: SignerRpc,
       ) =>
         Effect.gen(function* () {
+          const answers = new Map<string, Deferred.Deferred<void>>();
+          /** Completes once any device answers the request, which may be before it arrives here. */
+          const answerTo = (requestId: string) => {
+            const known = answers.get(requestId);
+            if (known !== undefined) return known;
+            const pending = Deferred.makeUnsafe<void>();
+            answers.set(requestId, pending);
+            return pending;
+          };
+          const noteAnswer = (requestId: string) =>
+            Effect.gen(function* () {
+              const answered = answerTo(requestId);
+              yield* Deferred.succeed(answered, undefined);
+              yield* Effect.sleep(ANSWER_MEMORY);
+              if (answers.get(requestId) === answered)
+                answers.delete(requestId);
+            });
+          const decide = (
+            requestId: string,
+            request: SignerRequest,
+          ): Effect.Effect<SignerDecision> =>
+            Effect.raceFirst(
+              Effect.as(Deferred.await(answerTo(requestId)), "ignore" as const),
+              Effect.tryPromise((signal) => authorize(request, signal)).pipe(
+                Effect.orElseSucceed(() => "ignore" as const),
+              ),
+            ).pipe(
+              Effect.ensuring(Effect.sync(() => answers.delete(requestId))),
+            );
           const handle = (rpc: SignerRpc) =>
             Effect.gen(function* () {
-              const response = yield* answer(rpc, identity, authorize);
+              const response = yield* answer(rpc, identity, (request) =>
+                decide(rpc.id, request),
+              );
+              if (response === null)
+                return {
+                  result: { delivered: false, error: null, ignored: true },
+                  eventIds: [],
+                };
               const { delivered, eventId } = yield* respond(
                 signer,
                 connection,
@@ -232,6 +284,7 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
                 result: {
                   delivered,
                   error: "error" in response ? response.error : null,
+                  ignored: false,
                 },
                 eventIds: [eventId],
               };
@@ -247,10 +300,16 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
             // Forked: a request waiting for the user must not hold up the others.
             if (first !== undefined) yield* Effect.forkScoped(handle(first));
             while (true) {
-              const rpc = yield* Queue.take(rpcs);
-              if (rpc.client !== connection.clientPubkey) continue;
-              if (rpc.method === "logout") return rpc;
-              yield* Effect.forkScoped(handle(rpc));
+              const message = yield* Queue.take(messages);
+              if (message.client !== connection.clientPubkey) continue;
+              if (!("method" in message)) {
+                yield* Effect.forkScoped(noteAnswer(message.id), {
+                  startImmediately: true,
+                });
+                continue;
+              }
+              if (message.method === "logout") return message;
+              yield* Effect.forkScoped(handle(message));
             }
           }).pipe(Effect.scoped);
           yield* handle(logout);
@@ -265,9 +324,13 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
         Effect.gen(function* () {
           const identity = yield* localIdentity;
           const signer = signerConnectionKeys(identity, connection.id);
-          const { rpcs, live } = yield* openRpcFeed(signer, connection.relays, {
-            authors: [connection.clientPubkey],
-          });
+          const { messages, live } = yield* openFeed(
+            signer,
+            connection.relays,
+            {
+              authors: [connection.clientPubkey],
+            },
+          );
           if (greeting !== undefined) {
             // Forked: a dead relay must hold up neither the requests nor the news that another took the answer.
             yield* live.pipe(
@@ -277,7 +340,13 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
               Effect.forkScoped,
             );
           }
-          yield* answerClient(rpcs, signer, identity, connection, authorize);
+          yield* answerClient(
+            messages,
+            signer,
+            identity,
+            connection,
+            authorize,
+          );
         }).pipe(Effect.scoped);
 
       const createPairing = (relays: ReadonlyArray<RelayUrl>) =>
@@ -303,15 +372,19 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
         Effect.gen(function* () {
           const identity = yield* localIdentity;
           const signer = signerConnectionKeys(identity, id);
-          const { rpcs } = yield* openRpcFeed(signer, relays, {});
+          const { messages } = yield* openFeed(signer, relays, {});
           while (true) {
-            const rpc = yield* Queue.take(rpcs);
+            const rpc = yield* Queue.take(messages);
+            if (!("method" in rpc)) continue;
             if (rpc.method !== "connect" || rpc.params[1] !== secret) continue;
             const connection = { id, relays, clientPubkey: rpc.client };
             const metadata = parseClientMetadata(rpc.params);
-            if (onPaired({ connection, metadata }))
+            const stored = yield* Effect.tryPromise(async () =>
+              onPaired({ connection, metadata }),
+            ).pipe(Effect.orElseSucceed(() => false));
+            if (stored)
               return yield* answerClient(
-                rpcs,
+                messages,
                 signer,
                 identity,
                 connection,

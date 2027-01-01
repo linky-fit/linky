@@ -10,11 +10,12 @@ import {
   type SignerPairing,
   type SignerRequest,
 } from "@linky-fit/linkstr";
+import type { ConnectedApp } from "@linky-fit/linksync";
 import { Effect, Schedule } from "effect";
 import { Atom } from "effect/reactivity";
 import { nowSeconds } from "../../utils/time";
 import { platformAtom } from "../platform";
-import { authorizeSignerRequest, dropSignerPrompts } from "./prompts";
+import { authorizeSignerRequest } from "./prompts";
 import {
   addConnectedApp,
   connectedAppOf,
@@ -69,6 +70,25 @@ const LOCK_TTL_MS = 30_000;
 const RETRY_INTERVAL = "2 seconds";
 
 /**
+ * Stores an app being connected. The user may give up on it while it is
+ * written; then it is removed again.
+ */
+const storeNewApp = async (
+  registry: AtomRegistry.AtomRegistry,
+  app: Omit<ConnectedApp, "permissions" | "connectedAtSec">,
+  isWanted: () => boolean,
+): Promise<"stored" | "notSaved" | "cancelled"> => {
+  const added = await addConnectedApp(registry, {
+    ...app,
+    permissions: BASIC_SIGNER_PERMISSIONS,
+    connectedAtSec: nowSeconds(),
+  });
+  if (isWanted()) return added ? "stored" : "notSaved";
+  if (added) await removeConnectedApp(registry, app.id, "user");
+  return "cancelled";
+};
+
+/**
  * Answers one app while mounted, from its first message on: a pairing or an
  * approved link stores the connection under the same id and goes on serving
  * it. One tab serves an app at a time.
@@ -77,72 +97,71 @@ const servedAppAtom = Atom.family((id: string) =>
   linkstrRuntimeAtom.atom((get) => {
     const { registry } = get;
     const { lifecycle } = registry.get(platformAtom);
-    const authorize = (request: SignerRequest) =>
-      authorizeSignerRequest(registry, id, request);
+    const authorize = (request: SignerRequest, signal: AbortSignal) =>
+      authorizeSignerRequest(registry, id, request, signal);
 
-    const serve = Effect.flatMap(RemoteSigner, (signer) => {
+    const serve = Effect.gen(function* () {
+      const signer = yield* RemoteSigner;
       const open = registry.get(openPairingAtom);
       if (open?.pairing.id === id) {
-        return signer.servePairing({
+        const isWanted = () => registry.get(openPairingAtom)?.pairing.id === id;
+        return yield* signer.servePairing({
           pairing: open.pairing,
           authorize,
-          onPaired: ({ connection, metadata }) => {
+          onPaired: async ({ connection, metadata }) => {
             // Serving outlives a link the user closed for a moment.
-            if (registry.get(openPairingAtom)?.pairing.id !== id) return false;
-            const added = addConnectedApp(registry, {
-              ...connection,
-              ...metadata,
-              permissions: BASIC_SIGNER_PERMISSIONS,
-              connectedAtSec: nowSeconds(),
-            });
-            registry.set(
-              openPairingAtom,
-              added ? null : { ...open, notSaved: true },
+            if (!isWanted()) return false;
+            const stored = await storeNewApp(
+              registry,
+              { ...connection, ...metadata },
+              isWanted,
             );
-            return added;
+            if (stored !== "cancelled")
+              registry.set(
+                openPairingAtom,
+                stored === "stored" ? null : { ...open, notSaved: true },
+              );
+            return stored === "stored";
           },
         });
       }
       const request = registry.get(appConnectionRequestAtom);
       if (request?.id === id && request.phase === "sending") {
         const { link, relays } = request;
-        const app = {
-          id,
-          clientPubkey: link.clientPubkey,
-          relays,
-          name: link.name,
-          url: link.url,
-          permissions: BASIC_SIGNER_PERMISSIONS,
-          connectedAtSec: nowSeconds(),
-        };
-        if (!addConnectedApp(registry, app)) {
+        // The user may open another link meanwhile.
+        const isWanted = () =>
+          registry.get(appConnectionRequestAtom)?.id === id;
+        const { clientPubkey, name, url } = link;
+        const connection = { id, clientPubkey, relays };
+        const stored = yield* Effect.promise(() =>
+          storeNewApp(registry, { ...connection, name, url }, isWanted),
+        );
+        if (stored === "notSaved")
           registry.set(appConnectionRequestAtom, {
             ...request,
             phase: "notSaved",
           });
-          return Effect.void;
-        }
-        return signer.serve({
-          connection: app,
+        if (stored !== "stored") return;
+        return yield* signer.serve({
+          connection,
           authorize,
           greeting: {
             secret: link.secret,
             onSent: (delivered) => {
-              // The user may have opened another link meanwhile.
-              if (registry.get(appConnectionRequestAtom)?.id === id)
+              if (isWanted())
                 registry.set(appConnectionRequestAtom, {
                   ...request,
                   phase: delivered ? "connected" : "undelivered",
                 });
-              if (!delivered) removeConnectedApp(registry, id, "undelivered");
+              if (!delivered)
+                void removeConnectedApp(registry, id, "undelivered");
             },
           },
         });
       }
       const app = connectedAppOf(registry, id);
-      return app === undefined
-        ? Effect.void
-        : signer.serve({ connection: app, authorize });
+      if (app !== undefined)
+        yield* signer.serve({ connection: app, authorize });
     });
 
     return Effect.gen(function* () {
@@ -166,11 +185,12 @@ const servedAppAtom = Atom.family((id: string) =>
           schedule: Schedule.spaced(RETRY_INTERVAL),
         }),
       );
-      if (removeConnectedApp(registry, id, "logout"))
-        closeAppConnection(registry, id);
-    }).pipe(
-      Effect.ensuring(Effect.sync(() => dropSignerPrompts(registry, id))),
-    );
+      // One promise, so the removal unmounting this atom cannot cut it short.
+      yield* Effect.promise(async () => {
+        if (await removeConnectedApp(registry, id, "logout"))
+          closeAppConnection(registry, id);
+      });
+    });
   }),
 );
 

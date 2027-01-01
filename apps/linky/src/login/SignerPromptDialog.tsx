@@ -85,8 +85,8 @@ export function SignerPromptDialog({
   }, []);
 
   const { permission, request } = prompt;
-  const answer = (value: SignerAnswer) => () => {
-    const saved = answerSignerPrompt(registry, prompt, value);
+  const answer = (value: SignerAnswer) => async () => {
+    const saved = await answerSignerPrompt(registry, prompt, value);
     if (!saved)
       setStatus(
         t(

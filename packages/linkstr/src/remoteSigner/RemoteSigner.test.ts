@@ -1,5 +1,6 @@
 import { Effect, Fiber, Layer } from "effect";
 import { generateSecretKey, getPublicKey, verifyEvent } from "nostr-tools";
+import type { Event as NostrToolsEvent } from "nostr-tools";
 import * as nip44 from "nostr-tools/nip44";
 import {
   BunkerSigner,
@@ -7,13 +8,19 @@ import {
   parseBunkerInput,
 } from "nostr-tools/nip46";
 import { RelayUrl } from "../domain/primitives";
+import { SignedPlainEvent } from "../internal/nostrEvent";
 import { parseNostrConnectUri } from "../nostrConnect/codec";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import { NostrTransport } from "../services/NostrTransport";
+import type { NostrTransportService } from "../services/NostrTransport";
 import { makeIdentity } from "../testing";
 import { RelayBusPool, relayBus } from "../testing/relayBus";
 import { newSignerConnectionId } from "./codec";
-import type { PairedSignerClient, SignerRequest } from "./domain";
+import type {
+  AuthorizeSignerRequest,
+  PairedSignerClient,
+  SignerDecision,
+} from "./domain";
 import { RemoteSigner } from "./RemoteSigner";
 
 const user = makeIdentity();
@@ -24,12 +31,13 @@ const run = <A, E>(
   program: (
     signer: RemoteSigner["Service"],
     pool: RelayBusPool,
+    bus: NostrTransportService,
   ) => Effect.Effect<A, E>,
 ): Promise<A> => {
   const bus = relayBus();
   return Effect.runPromise(
     Effect.flatMap(RemoteSigner, (signer) =>
-      program(signer, new RelayBusPool(bus)),
+      program(signer, new RelayBusPool(bus), bus),
     ).pipe(
       Effect.provide(
         RemoteSigner.layer.pipe(
@@ -47,7 +55,7 @@ const run = <A, E>(
 const connected = (
   signer: RemoteSigner["Service"],
   pool: RelayBusPool,
-  authorize: (request: SignerRequest) => Promise<boolean>,
+  authorize: AuthorizeSignerRequest,
 ) =>
   Effect.gen(function* () {
     const clientKey = generateSecretKey();
@@ -60,18 +68,20 @@ const connected = (
     const request = parseNostrConnectUri(uri);
     assert(request !== null);
     const opening = BunkerSigner.fromURI(clientKey, uri, { pool });
+    const connection = {
+      id: newSignerConnectionId(),
+      clientPubkey: request.clientPubkey,
+      relays: request.relays,
+    };
     const serving = yield* Effect.forkChild(
       signer.serve({
-        connection: {
-          id: newSignerConnectionId(),
-          clientPubkey: request.clientPubkey,
-          relays: request.relays,
-        },
+        connection,
         authorize,
         greeting: { secret: request.secret, onSent: () => {} },
       }),
     );
-    return { client: yield* Effect.promise(() => opening), serving };
+    const client = yield* Effect.promise(() => opening);
+    return { client, connection, serving };
   });
 
 const note = { kind: 1, content: "hi", tags: [], created_at: 1_760_000_000 };
@@ -82,7 +92,7 @@ describe("RemoteSigner with nostr-tools' NIP-46 client", () => {
         const { client, serving } = yield* connected(
           signer,
           pool,
-          async () => true,
+          async () => "allow",
         );
         expect(client.bp.pubkey).not.toBe(user.pubkey);
         yield* Effect.promise(async () => {
@@ -118,7 +128,7 @@ describe("RemoteSigner with nostr-tools' NIP-46 client", () => {
   it("signs nothing the user did not allow, and still answers other requests meanwhile", () =>
     run((signer, pool) =>
       Effect.gen(function* () {
-        let answerUser: (allowed: boolean) => void = () => {};
+        let answerUser: (decision: SignerDecision) => void = () => {};
         const { client } = yield* connected(
           signer,
           pool,
@@ -127,9 +137,81 @@ describe("RemoteSigner with nostr-tools' NIP-46 client", () => {
         yield* Effect.promise(async () => {
           const signing = client.signEvent(note);
           await client.ping();
-          answerUser(false);
+          answerUser("refuse");
           await expect(signing).rejects.toBe("rejected by the user");
         });
+      }),
+    ));
+
+  it("asks on every device and takes the first answer", () =>
+    run((signer, pool, bus) =>
+      Effect.gen(function* () {
+        const device = () => {
+          const waiting: Array<{
+            readonly signal: AbortSignal;
+            readonly decide: (decision: SignerDecision) => void;
+          }> = [];
+          const authorize: AuthorizeSignerRequest = (_, signal) =>
+            new Promise((decide) => waiting.push({ signal, decide }));
+          const asked = (count: number) =>
+            Effect.promise(() =>
+              vi.waitFor(() => {
+                const question = waiting[count - 1];
+                assert(question !== undefined);
+                return question;
+              }),
+            );
+          return { asked, authorize, waiting };
+        };
+        const [phone, desktop, late] = [device(), device(), device()];
+        const { client, connection } = yield* connected(
+          signer,
+          pool,
+          phone.authorize,
+        );
+        yield* Effect.forkChild(
+          signer.serve({ connection, authorize: desktop.authorize }),
+        );
+        const sent: Array<NostrToolsEvent> = [];
+        yield* Effect.forkChild(
+          bus.subscribe(relay, [{ kinds: [24133] }], (event) =>
+            sent.push(event),
+          ),
+        );
+        yield* Effect.sleep("10 millis");
+
+        const signing = client.signEvent(note);
+        const ignored = yield* phone.asked(1);
+        const approved = yield* desktop.asked(1);
+        // A prompt that expires on an idle device must not answer for the user.
+        ignored.decide("ignore");
+        yield* Effect.sleep("10 millis");
+        expect(sent).toHaveLength(1);
+        approved.decide("allow");
+        expect((yield* Effect.promise(() => signing)).pubkey).toBe(user.pubkey);
+
+        const refused = client.signEvent(note).catch((error: unknown) => error);
+        const closed = yield* phone.asked(2);
+        (yield* desktop.asked(2)).decide("refuse");
+        expect(yield* Effect.promise(() => refused)).toBe(
+          "rejected by the user",
+        );
+        yield* Effect.sleep("10 millis");
+        expect(closed.signal.aborted).toBe(true);
+        expect(sent).toHaveLength(4);
+
+        // Another relay can bring the answer before the request.
+        const [, , request, response] = sent;
+        assert(request !== undefined && response !== undefined);
+        yield* Effect.forkChild(
+          signer.serve({ connection, authorize: late.authorize }),
+        );
+        yield* Effect.sleep("10 millis");
+        for (const event of [response, request])
+          yield* bus.publish([relay], new SignedPlainEvent(Object(event)));
+        yield* Effect.sleep("10 millis");
+        expect(late.waiting).toEqual([]);
+        expect(sent).toHaveLength(6);
       }),
     ));
 
@@ -141,7 +223,7 @@ describe("RemoteSigner with nostr-tools' NIP-46 client", () => {
   ])("refuses %s even when everything is allowed", (_, kind) =>
     run((signer, pool) =>
       Effect.gen(function* () {
-        const { client } = yield* connected(signer, pool, async () => true);
+        const { client } = yield* connected(signer, pool, async () => "allow");
         yield* Effect.promise(() =>
           expect(client.signEvent({ ...note, kind })).rejects.toBe(
             `kind ${kind} is not allowed`,
@@ -161,7 +243,7 @@ describe("RemoteSigner with nostr-tools' NIP-46 client", () => {
   ])("never decrypts %s for a client that may read messages", (_, text) =>
     run((signer, pool) =>
       Effect.gen(function* () {
-        const { client } = yield* connected(signer, pool, async () => true);
+        const { client } = yield* connected(signer, pool, async () => "allow");
         const key = nip44.getConversationKey(friend.secretKey, user.pubkey);
         yield* Effect.promise(() =>
           expect(
@@ -182,7 +264,7 @@ describe("RemoteSigner with nostr-tools' NIP-46 client", () => {
         yield* Effect.forkChild(
           signer.servePairing({
             pairing,
-            authorize: async () => true,
+            authorize: async () => "allow",
             onPaired: (client) => paired.push(client) > 0,
           }),
         );

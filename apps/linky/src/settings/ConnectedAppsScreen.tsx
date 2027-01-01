@@ -120,8 +120,8 @@ function ConnectedApps() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onPress={() => {
-                    const removed = removeConnectedApp(
+                  onPress={async () => {
+                    const removed = await removeConnectedApp(
                       registry,
                       app.id,
                       "user",

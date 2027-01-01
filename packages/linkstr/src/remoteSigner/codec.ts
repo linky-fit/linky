@@ -4,9 +4,9 @@ import { bytesToHex, randomBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Effect, Option, Result, Schema } from "effect";
 import * as nip04 from "nostr-tools/nip04";
 import * as nip44 from "nostr-tools/nip44";
-import { NostrSecretKey, Pubkey } from "../domain/primitives";
+import { isPubkey, NostrSecretKey, Pubkey } from "../domain/primitives";
 import type { UnixSeconds } from "../domain/primitives";
-import { SignedPlainEvent } from "../internal/nostrEvent";
+import { firstTagValue, SignedPlainEvent } from "../internal/nostrEvent";
 import {
   decodeVerifiedPlainEvent,
   signPlainEvent,
@@ -76,6 +76,18 @@ export interface SignerRpc {
   readonly params: ReadonlyArray<string>;
 }
 
+const decryptFrom = (
+  signer: LinkstrIdentityService,
+  peer: Pubkey,
+  content: string,
+): string | null => {
+  try {
+    return nip44.decrypt(content, nip44ConversationKey(signer.secretKey, peer));
+  } catch {
+    return null;
+  }
+};
+
 /** Null for a forged, foreign or malformed event, which nobody can be answered about. */
 export const decodeSignerRpc = (
   signer: LinkstrIdentityService,
@@ -83,15 +95,7 @@ export const decodeSignerRpc = (
 ): SignerRpc | null => {
   const event = Result.getOrNull(decodeVerifiedPlainEvent(raw));
   if (event === null || event.kind !== NOSTR_CONNECT_KIND) return null;
-  let plaintext: string;
-  try {
-    plaintext = nip44.decrypt(
-      event.content,
-      nip44ConversationKey(signer.secretKey, event.pubkey),
-    );
-  } catch {
-    return null;
-  }
+  const plaintext = decryptFrom(signer, event.pubkey, event.content);
   return Option.match(decodeRpcRequest(plaintext), {
     onNone: () => null,
     onSome: ({ id, method, params }) => ({
@@ -103,6 +107,37 @@ export const decodeSignerRpc = (
       params: params.map((param) => (typeof param === "string" ? param : "")),
     }),
   });
+};
+
+/** A request the user's devices, which share the signer's key, answered. */
+export interface SignerAnswered {
+  readonly client: Pubkey;
+  readonly eventId: string;
+  /** The request's id. */
+  readonly id: string;
+}
+
+const decodeRpcResponse = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ id: Schema.String })),
+);
+
+/** Reads back a response `signer` authored on any device; null for anything else. */
+export const decodeSignerResponse = (
+  signer: LinkstrIdentityService,
+  raw: unknown,
+): SignerAnswered | null => {
+  const event = Result.getOrNull(decodeVerifiedPlainEvent(raw));
+  if (event?.kind !== NOSTR_CONNECT_KIND || event.pubkey !== signer.pubkey)
+    return null;
+  const client = firstTagValue(event.tags, "p");
+  if (client === null || !isPubkey(client)) return null;
+  return Option.match(
+    decodeRpcResponse(decryptFrom(signer, client, event.content)),
+    {
+      onNone: () => null,
+      onSome: ({ id }) => ({ client, eventId: event.id, id }),
+    },
+  );
 };
 
 export const encodeSignerResponse = (

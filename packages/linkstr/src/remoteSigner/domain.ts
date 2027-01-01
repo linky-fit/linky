@@ -45,10 +45,21 @@ export interface SignerConnection {
   readonly relays: ReadonlyArray<RelayUrl>;
 }
 
-/** Asks a grant or the user; false or a rejection refuses the request. */
+/**
+ * `refuse` only when the user said no. `ignore` sends the client nothing, so
+ * the user can still answer on another device.
+ */
+export type SignerDecision = "allow" | "refuse" | "ignore";
+
+/**
+ * Asks a grant or the user; a rejection counts as `ignore`. `signal` aborts
+ * once the decision no longer matters: another device answered, the client
+ * logged out or serving ended.
+ */
 export type AuthorizeSignerRequest = (
   request: SignerRequest,
-) => Promise<boolean>;
+  signal: AbortSignal,
+) => Promise<SignerDecision>;
 
 export interface SignerServeOptions {
   readonly connection: SignerConnection;
@@ -79,7 +90,8 @@ export interface SignerPairingOptions {
   readonly authorize: AuthorizeSignerRequest;
   /**
    * Called before the client is answered; store the connection here to serve
-   * it again later. False refuses the client and leaves the link unused.
+   * it again later. False or a rejection refuses the client and leaves the
+   * link unused.
    */
-  readonly onPaired: (client: PairedSignerClient) => boolean;
+  readonly onPaired: (client: PairedSignerClient) => boolean | Promise<boolean>;
 }
