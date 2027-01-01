@@ -384,7 +384,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "connectedApps.connected":
     "The user connected another Nostr app over NIP-46, by approving its nostrconnect:// link or because the app presented the bunker:// link they made in Settings; from here on every open device of the user answers its requests; only the connecting one logs this. The name and URL are the app's own unverified claims, and the pubkey link is the app's client key. The link's secret is never logged.",
   "connectedApps.permissionsChanged":
-    "The user changed what a connected app may do without asking, on its screen in Settings or by always allowing a request. The payload has every permission it now holds; * allows everything except what Linky asks about each time.",
+    "The user changed what a connected app may do without asking, on its screen in Settings or by always allowing a request. The payload has the permissions changed together and whether they are now allowed; * covers everything except what Linky asks about each time.",
   "connectedApps.disconnected":
     "This device removed a connected app and answers nothing it asks anymore; the user's other devices stop once they sync. The reason is user (Disconnect in Settings or in a request's dialog, or a cancelled connection), logout (the app said so itself) or undelivered (no relay took the answer to its link, so it was never connected).",
   "connectedApps.answered":
