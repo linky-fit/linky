@@ -286,7 +286,7 @@ Linky signing the user into another website with a key derived from their identi
 _Avoid_: Lightning login, wallet login
 
 **Connected app**:
-Another Nostr app the user logged in to with their identity over NIP-46: Linky keeps the key and answers the app's requests as its remote signer, for as long as the app stays connected and Linky is open. It starts from the app's `nostrconnect://` link or from a one-use `bunker://` link the user makes in Linky. A few kinds of public post need no question; for the rest Linky asks, and the user may allow a kind of request for good. The app's name and address are its own unverified claims.
+Another Nostr app the user logged in to with their identity over NIP-46: Linky keeps the key and answers the app's requests as its remote signer, for as long as the app stays connected and Linky is open on any of the user's devices. The connection belongs to the identity and syncs with the account: every open device shows a request that needs an answer, and the first answer closes it on all of them. An identity whose key an external signer holds has none. It starts from the app's `nostrconnect://` link or from a one-use `bunker://` link the user makes in Linky. A few kinds of public post need no question; for the rest Linky asks, and the user may allow a kind of request for good. The app's name and address are its own unverified claims.
 _Avoid_: nostr login, bunker login, signer session, paired client
 
 **Nostr Connect login**:

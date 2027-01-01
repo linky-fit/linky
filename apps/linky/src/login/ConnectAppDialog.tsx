@@ -25,9 +25,9 @@ export function ConnectAppDialog({
   const { id, link, phase } = request;
   const app = link.name?.trim() || t("connectedAppUnnamed");
   const sending = phase === "sending";
-  const close = () => {
+  const close = async () => {
     setRequest(null);
-    if (sending && !removeConnectedApp(registry, id, "user"))
+    if (sending && !(await removeConnectedApp(registry, id, "user")))
       setStatus(t("connectedAppsNotSaved"));
   };
 

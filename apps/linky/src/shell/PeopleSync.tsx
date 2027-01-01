@@ -106,7 +106,7 @@ export function PeopleSync({ active }: { readonly active: boolean }) {
   const enabled = Boolean(pubkey) && canDeliver && network.ready;
   const hydrated = useAccountHydrated();
   const awaitingFirstHydration = useAwaitingFirstHydration();
-  // Like a site login, apps need only the settled identity, not the account's data.
+  // A returning device answers the apps it knows before it has synced.
   const servesApps =
     identityToAdopt === null && (hydrated || !awaitingFirstHydration);
 
