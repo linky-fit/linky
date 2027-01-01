@@ -39,8 +39,11 @@ it("shows one connection per client and disconnects its older ones with it", () 
   runNow(apps.remove(owner, app("second", 2)));
   runNow(apps.remove(owner, app("second", 2)));
   expect(ids()).toEqual(["third"]);
-  runNow(apps.add(owner, app("fourth", 4)));
-  runNow(apps.remove(owner, app("fourth", 4)));
+  // This device's clock runs behind the one that connected the third.
+  runNow(apps.add(owner, app("fourth", 2)));
+  const [fourth] = runNow(apps.all);
+  assert(fourth?.app.id === "fourth");
+  runNow(apps.remove(owner, fourth.app));
   expect(ids()).toEqual([]);
 });
 

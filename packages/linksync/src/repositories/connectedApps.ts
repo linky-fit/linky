@@ -49,6 +49,12 @@ export const makeConnectedAppsRepository = (store: LinkyStore) => {
       })
       .sort((a, b) => byAge(a.app, b.app)),
   );
+  /** Of a client connected twice, only the last connection. */
+  const all = Effect.map(stored, (rows) => [
+    ...new Map(
+      rows.map((row) => [row.owner + row.app.clientPubkey, row]),
+    ).values(),
+  ]);
   const removeRow = (owner: Pubkey, id: string) =>
     table
       .remove(idFor(owner, id))
@@ -67,26 +73,31 @@ export const makeConnectedAppsRepository = (store: LinkyStore) => {
 
   return {
     subscribe: table.subscribe,
-    /** Of a client connected twice, only the last connection. */
-    all: Effect.map(stored, (rows) => [
-      ...new Map(
-        rows.map((row) => [row.owner + row.app.clientPubkey, row]),
-      ).values(),
-    ]),
+    all,
     /** Replaces the client's older connections. False when the id was used before. */
     add: (owner: Pubkey, app: ConnectedApp) =>
       Effect.gen(function* () {
+        const replaced = (yield* all).find(
+          (row) =>
+            row.owner === owner && row.app.clientPubkey === app.clientPubkey,
+        );
+        const latest = {
+          ...app,
+          name: app.name?.slice(0, MAX_NAME_LENGTH) ?? null,
+          url: app.url?.slice(0, MAX_URL_LENGTH) ?? null,
+          // The clock of the device that made the replaced one may run ahead.
+          connectedAtSec: Math.max(
+            app.connectedAtSec,
+            (replaced?.app.connectedAtSec ?? 0) + 1,
+          ),
+        };
         const added = yield* table.insertIfAbsent({
           id: idFor(owner, app.id),
           key: keyFor(owner),
-          value: encodeApp({
-            ...app,
-            name: app.name?.slice(0, MAX_NAME_LENGTH) ?? null,
-            url: app.url?.slice(0, MAX_URL_LENGTH) ?? null,
-          }),
+          value: encodeApp(latest),
         });
         // Readers skip an older connection that could not be removed.
-        if (added) yield* Effect.ignore(removeOlder(owner, app));
+        if (added) yield* Effect.ignore(removeOlder(owner, latest));
         return added;
       }),
     /** Never brings back a connection another device removed. */
