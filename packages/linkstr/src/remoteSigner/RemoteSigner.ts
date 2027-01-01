@@ -303,9 +303,7 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
               const message = yield* Queue.take(messages);
               if (message.client !== connection.clientPubkey) continue;
               if (!("method" in message)) {
-                yield* Effect.forkScoped(noteAnswer(message.id), {
-                  startImmediately: true,
-                });
+                yield* Effect.forkScoped(noteAnswer(message.id));
                 continue;
               }
               if (message.method === "logout") return message;

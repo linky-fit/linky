@@ -1,5 +1,5 @@
 import { createIdFromString } from "@linky-fit/domain";
-import { Pubkey, RelayUrl } from "@linky-fit/linkstr";
+import { isPubkey, Pubkey, RelayUrl } from "@linky-fit/linkstr";
 import { Effect, Schema } from "effect";
 import type { LinkyStore } from "../model/store";
 import { domainTableRepository } from "./domainRepository";
@@ -27,7 +27,6 @@ const MAX_URL_LENGTH = 128;
 const appJson = Schema.fromJsonString(ConnectedApp);
 const decodeApp = Schema.decodeUnknownOption(appJson);
 const encodeApp = Schema.encodeSync(appJson);
-const isPubkey = Schema.is(Pubkey);
 const keyFor = (owner: Pubkey) => PREFIX + owner;
 const idFor = (owner: Pubkey, id: string) =>
   createIdFromString<"Setting">(JSON.stringify([keyFor(owner), id]));
