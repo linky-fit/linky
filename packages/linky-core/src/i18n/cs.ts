@@ -1757,7 +1757,7 @@ export const cs = {
   signerActionProfile: "Změnit váš profil",
   signerActionFollows: "Změnit seznam sledovaných",
   signerActionMessage: "Poslat soukromou zprávu",
-  signerActionDelete: "Smazat vaše příspěvky",
+  signerActionDelete: "Smazat, co jste zveřejnili",
   signerActionRelays: "Změnit vaše relaye",
   signerActionNutzaps: "Změnit nastavení nutzapů",
   signerActionArticle: "Zveřejnit článek",
