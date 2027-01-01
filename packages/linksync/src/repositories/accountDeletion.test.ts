@@ -1,5 +1,7 @@
+import { Pubkey } from "@linky-fit/linkstr";
 import { createId } from "../model/ids";
 import { linkyStore, runNow } from "../testing/linky";
+import { makeConnectedAppsRepository } from "./connectedApps";
 import { domainTableRepository } from "./domainRepository";
 import { makeSettingsRepository } from "./settings";
 import {
@@ -19,6 +21,19 @@ it("tombstones Linky rows across rotations and preserves Fazole and the deletion
   );
   runNow(settings.setRaw("fazole.shop", "business"));
   runNow(settings.set("linkyAccountDeleted", "deleted"));
+  const connectedApps = makeConnectedAppsRepository(store);
+  const owner = Pubkey.make("a".repeat(64));
+  runNow(
+    connectedApps.add(owner, {
+      id: "app",
+      clientPubkey: owner,
+      relays: [],
+      name: null,
+      url: null,
+      permissions: [],
+      connectedAtSec: 1,
+    }),
+  );
   runNow(contacts.insert({ id: createId<"Contact">(), name: "Alice" }));
   runNow(store.rotate("contacts"));
   runNow(contacts.insert({ id: createId<"Contact">(), name: "Bob" }));
@@ -28,6 +43,7 @@ it("tombstones Linky rows across rotations and preserves Fazole and the deletion
   runNow(deleteLinkyRows(store));
   runNow(deleteLinkyRows(store));
   expect(runNow(contacts.all)).toEqual([]);
+  expect(runNow(connectedApps.all)).toEqual([]);
   expect(runNow(conversations.all)).toHaveLength(1);
   expect(runNow(settings.getRaw("fazole.shop"))).toBe("business");
   expect(runNow(settings.get("linkyAccountDeleted"))).toBe("deleted");

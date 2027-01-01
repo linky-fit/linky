@@ -28,6 +28,16 @@ const all = await Effect.runPromise(contacts.all);
 
 The repository returns one row per id; deduplicating unsaved peers by npub is the consumer's.
 
+## Connected apps
+
+`makeConnectedAppsRepository(store)` stores the Nostr apps an identity is logged in to over NIP-46 as private settings, one per connection, so every device of the account can answer them with the [remote signer](../../linkstr/docs/remote-signer.md). None of it is secret. Read `all` after subscribing and select rows by `owner`, the identity's pubkey. Of a client connected twice, `all` returns the connection made last.
+
+- `add(owner, app)` stores a new connection and removes the same client's older ones. It cuts the name and url the app claims, and returns false, writing nothing, when the connection's id was used before.
+- `update(owner, app)` changes a connection, such as its permissions. It fails with `RowNotFound` once the connection is removed and cannot bring back one another device removed.
+- `remove(owner, app)` disconnects the client, older connections included; one already gone is no error.
+
+A connection is one setting value of at most 1000 characters. A longer one, for example with too many permissions, fails with `ShardDbError` and leaves the stored one as it was.
+
 ## Contact reports
 
 `makeContactReportsRepository(store)` stores your outgoing reports as private settings. Read `all` after subscribing and select rows for the current identity. Call `save(owner, report)` to replace the report for the same person or listing and `withdraw(owner, report)` to remove it. Syncing these rows does not publish to contacts or change blocks and hides. Incoming reports travel with peer listings.
