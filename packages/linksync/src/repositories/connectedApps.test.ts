@@ -1,6 +1,5 @@
 import { RelayUrl } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
-import { Effect } from "effect";
 import { linkyStore, runNow } from "../testing/linky";
 import {
   makeConnectedAppsRepository,
@@ -47,27 +46,46 @@ it("shows one connection per client and disconnects its older ones with it", () 
   expect(ids()).toEqual([]);
 });
 
-it("refuses a change too long to store or to a removed connection", () => {
-  const apps = makeConnectedAppsRepository(linkyStore().store);
+it("keeps what was revoked when another device allows something else before it syncs", () => {
+  const { appOwner, store } = linkyStore();
+  const phone = makeConnectedAppsRepository(store);
+  const other = linkyStore(appOwner).store;
+  const laptop = makeConnectedAppsRepository(other);
+  const connection = { ...app("app", 1), permissions: ["read", "post"] };
+  runNow(phone.add(owner, connection));
+  runNow(laptop.add(owner, connection));
+  const permissions = (apps: typeof phone) =>
+    runNow(apps.all).map((row) => row.app.permissions);
+
+  runNow(phone.setPermissions(owner, connection, ["post"]));
+  runNow(laptop.setPermissions(owner, connection, ["read", "post", "zap"]));
+  expect(permissions(laptop)).toEqual([["read", "post", "zap"]]);
+  const known = new Set(
+    runNow(store.rows("meta", "setting")).map((row) => row.id),
+  );
+  for (const { id, key, value } of runNow(other.rows("meta", "setting")))
+    if (key && value && !known.has(id))
+      runNow(store.insert("meta", "setting", { id, key, value }));
+  expect(permissions(phone)).toEqual([["post", "zap"]]);
+
+  runNow(
+    phone.setPermissions(
+      owner,
+      { ...connection, permissions: ["post", "zap"] },
+      ["read"],
+    ),
+  );
+  expect(permissions(phone)).toEqual([["read"]]);
+  runNow(phone.remove(owner, connection));
+  runNow(phone.setPermissions(owner, connection, []));
+  expect(permissions(phone)).toEqual([]);
+});
+
+it("leaves nothing of a removed connection", () => {
+  const { store } = linkyStore();
+  const apps = makeConnectedAppsRepository(store);
   runNow(apps.add(owner, app("app", 1)));
-  const [stored] = runNow(apps.all);
-  assert(stored !== undefined);
-  const allow = (count: number) =>
-    runNow(
-      Effect.isSuccess(
-        apps.update(owner, {
-          ...stored.app,
-          permissions: Array.from(
-            { length: count },
-            (_, k) => `sign_event:${k}`,
-          ),
-        }),
-      ),
-    );
-  expect(allow(90)).toBe(false);
-  expect(runNow(apps.all)).toEqual([stored]);
-  expect(allow(1)).toBe(true);
-  runNow(apps.remove(owner, stored.app));
-  expect(allow(2)).toBe(false);
-  expect(runNow(apps.all)).toEqual([]);
+  runNow(apps.setPermissions(owner, app("app", 1), ["post"]));
+  runNow(apps.remove(owner, app("app", 1)));
+  expect(runNow(store.rows("meta", "setting"))).toEqual([]);
 });

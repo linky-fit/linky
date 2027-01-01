@@ -97,7 +97,7 @@ const changePermissions = async (
     const app = connectedAppOf(registry, id);
     if (app === undefined) return Effect.succeed(false);
     changed = { ...app, permissions: change(app.permissions) };
-    return repository.update(owner, changed);
+    return repository.setPermissions(owner, app, changed.permissions);
   });
   if (!saved || changed === undefined) return false;
   reportAppLog({

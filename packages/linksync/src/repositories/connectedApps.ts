@@ -1,6 +1,6 @@
 import { createIdFromString } from "@linky-fit/domain";
 import { isPubkey, Pubkey, RelayUrl } from "@linky-fit/linkstr";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import type { LinkyStore } from "../model/store";
 import { domainTableRepository } from "./domainRepository";
 
@@ -19,6 +19,13 @@ const ConnectedApp = Schema.Struct({
 });
 export type ConnectedApp = typeof ConnectedApp.Type;
 
+/** What the user changed after connecting, each permission in its own row so devices don't undo each other's changes. */
+const PermissionChange = Schema.Struct({
+  appId: Schema.String,
+  permission: Schema.String,
+  allowed: Schema.Boolean,
+});
+
 const PREFIX = "connectedApp/";
 /** What the app claims must leave room for relays and permissions in a setting's 1000 characters. */
 const MAX_NAME_LENGTH = 64;
@@ -27,48 +34,68 @@ const MAX_URL_LENGTH = 128;
 const appJson = Schema.fromJsonString(ConnectedApp);
 const decodeApp = Schema.decodeUnknownOption(appJson);
 const encodeApp = Schema.encodeSync(appJson);
+const changeJson = Schema.fromJsonString(PermissionChange);
+const decodeChange = Schema.decodeUnknownOption(changeJson);
+const encodeChange = Schema.encodeSync(changeJson);
 const keyFor = (owner: Pubkey) => PREFIX + owner;
-const idFor = (owner: Pubkey, id: string) =>
-  createIdFromString<"Setting">(JSON.stringify([keyFor(owner), id]));
+const changeKeyFor = (owner: Pubkey) => `${keyFor(owner)}/permission`;
+const idFor = (owner: Pubkey, ...path: ReadonlyArray<string>) =>
+  createIdFromString<"Setting">(JSON.stringify([keyFor(owner), ...path]));
 
 const byAge = (a: ConnectedApp, b: ConnectedApp) =>
   a.connectedAtSec - b.connectedAtSec || a.id.localeCompare(b.id);
 
-/** One private setting per connection of an identity. None of it is secret. */
+/** Private settings: one per connection of an identity, one per permission changed since. None of it is secret. */
 export const makeConnectedAppsRepository = (store: LinkyStore) => {
   const table = domainTableRepository(store, "meta", "setting");
-  const stored = Effect.map(table.all, (rows) =>
-    rows
-      .flatMap((row) => {
-        if (!row.key?.startsWith(PREFIX)) return [];
-        const owner = row.key.slice(PREFIX.length);
-        const app = decodeApp(row.value);
-        return isPubkey(owner) && app._tag === "Some"
-          ? [{ owner, app: app.value }]
-          : [];
-      })
-      .sort((a, b) => byAge(a.app, b.app)),
+  const connections = Effect.map(table.all, (rows) =>
+    rows.flatMap((row) => {
+      if (!row.key?.startsWith(PREFIX)) return [];
+      const owner = row.key.slice(PREFIX.length);
+      const app = Option.getOrNull(decodeApp(row.value));
+      if (!isPubkey(owner) || app === null) return [];
+      const changes = rows.flatMap(({ id, key, value }) => {
+        if (key !== changeKeyFor(owner)) return [];
+        const change = Option.getOrNull(decodeChange(value));
+        return change?.appId === app.id ? [{ id, ...change }] : [];
+      });
+      const permissions = new Set(app.permissions);
+      for (const { permission, allowed } of changes)
+        if (allowed) permissions.add(permission);
+        else permissions.delete(permission);
+      return [
+        {
+          owner,
+          app: { ...app, permissions: [...permissions] },
+          rowIds: [row.id, ...changes.map(({ id }) => id)],
+        },
+      ];
+    }),
   );
   /** Of a client connected twice, only the last connection. */
-  const all = Effect.map(stored, (rows) => [
+  const all = Effect.map(connections, (rows) => [
     ...new Map(
-      rows.map((row) => [row.owner + row.app.clientPubkey, row]),
+      rows
+        .sort((a, b) => byAge(a.app, b.app))
+        .map(({ owner, app }) => [owner + app.clientPubkey, { owner, app }]),
     ).values(),
   ]);
-  const removeRow = (owner: Pubkey, id: string) =>
-    table
-      .remove(idFor(owner, id))
-      .pipe(Effect.catchTag("RowNotFound", () => Effect.void));
   /** Spares a later connection, which another device may have made meanwhile. */
-  const removeOlder = (owner: Pubkey, app: ConnectedApp) =>
+  const removeUpTo = (owner: Pubkey, app: ConnectedApp, keptId?: string) =>
     Effect.gen(function* () {
-      for (const row of yield* stored)
+      for (const row of yield* connections)
         if (
           row.owner === owner &&
           row.app.clientPubkey === app.clientPubkey &&
-          byAge(row.app, app) < 0
+          row.app.id !== keptId &&
+          byAge(row.app, app) <= 0
         )
-          yield* removeRow(owner, row.app.id);
+          for (const id of row.rowIds)
+            yield* Effect.catchTag(
+              table.remove(id),
+              "RowNotFound",
+              () => Effect.void,
+            );
     });
 
   return {
@@ -97,14 +124,30 @@ export const makeConnectedAppsRepository = (store: LinkyStore) => {
           value: encodeApp(latest),
         });
         // Readers skip an older connection that could not be removed.
-        if (added) yield* Effect.ignore(removeOlder(owner, latest));
+        if (added) yield* Effect.ignore(removeUpTo(owner, latest, app.id));
         return added;
       }),
-    /** Never brings back a connection another device removed. */
-    update: (owner: Pubkey, app: ConnectedApp) =>
-      table.update(idFor(owner, app.id), { value: encodeApp(app) }),
+    /** Writes only the permissions that differ from the app's, as read from `all`. */
+    setPermissions: (
+      owner: Pubkey,
+      app: ConnectedApp,
+      permissions: ReadonlyArray<string>,
+    ) =>
+      Effect.forEach(
+        new Set([...app.permissions, ...permissions]),
+        (permission) => {
+          const allowed = permissions.includes(permission);
+          return allowed === app.permissions.includes(permission)
+            ? Effect.void
+            : table.insert({
+                id: idFor(owner, app.id, permission),
+                key: changeKeyFor(owner),
+                value: encodeChange({ appId: app.id, permission, allowed }),
+              });
+        },
+        { discard: true },
+      ),
     /** Removes the client's older connections too, or one of them would show up again. */
-    remove: (owner: Pubkey, app: ConnectedApp) =>
-      Effect.andThen(removeOlder(owner, app), removeRow(owner, app.id)),
+    remove: (owner: Pubkey, app: ConnectedApp) => removeUpTo(owner, app),
   };
 };
