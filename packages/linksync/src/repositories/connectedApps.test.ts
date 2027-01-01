@@ -35,7 +35,12 @@ it("shows one connection per client and disconnects its older ones with it", () 
   const { id, key, value } = synced;
   runNow(store.insert("meta", "setting", { id, key, value }));
   expect(ids()).toEqual(["third"]);
-  runNow(apps.remove(owner, app("third", 3)));
+  // The second connection's logout arrives late.
+  runNow(apps.remove(owner, app("second", 2)));
+  runNow(apps.remove(owner, app("second", 2)));
+  expect(ids()).toEqual(["third"]);
+  runNow(apps.add(owner, app("fourth", 4)));
+  runNow(apps.remove(owner, app("fourth", 4)));
   expect(ids()).toEqual([]);
 });
 
