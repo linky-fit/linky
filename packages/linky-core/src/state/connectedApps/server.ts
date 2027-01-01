@@ -31,7 +31,11 @@ export interface AppConnectionRequest {
   /** The link's relays this build connects to. */
   readonly relays: ReadonlyArray<RelayUrl>;
   readonly phase:
-    "confirm" | "sending" | "connected" | "undelivered" | "notSaved";
+    | "confirm"
+    | "sending"
+    | "connected"
+    | "undelivered"
+    | "notSaved";
 }
 
 export const appConnectionRequestAtom = Atom.keepAlive(

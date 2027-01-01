@@ -51,11 +51,6 @@ export const PUBLIC_ACTIONS: ReadonlyArray<SignerAction> = [
     permissions: signs(30023),
   },
   {
-    request: "signerActionDelete",
-    label: "connectedAppDeletesPosts",
-    permissions: signs(5),
-  },
-  {
     request: "signerActionFollows",
     label: "connectedAppChangesFollows",
     permissions: signs(3),
@@ -102,6 +97,11 @@ export const ASKED_ACTIONS: ReadonlyArray<SignerAction> = [
     request: "signerActionNutzaps",
     label: "signerActionNutzaps",
     permissions: signs(10019),
+  },
+  {
+    request: "signerActionDelete",
+    label: "signerActionDelete",
+    permissions: signs(5),
   },
 ];
 

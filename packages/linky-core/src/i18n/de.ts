@@ -1740,7 +1740,6 @@ export const de = {
   connectedAppReposts: "Reposten",
   connectedAppLogsInToRelays: "Bei Relays anmelden",
   connectedAppPublishesArticles: "Artikel veröffentlichen",
-  connectedAppDeletesPosts: "Deine Beiträge löschen",
   connectedAppChangesFollows: "Deine Follow-Liste ändern",
   connectedAppUploads: "Dateien hochladen und löschen",
   connectedAppRequestsZaps: "Zaps anfordern",

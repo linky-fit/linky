@@ -1728,7 +1728,6 @@ export const pt = {
   connectedAppReposts: "Repostar",
   connectedAppLogsInToRelays: "Entrar em relays",
   connectedAppPublishesArticles: "Publicar artigos",
-  connectedAppDeletesPosts: "Excluir suas publicações",
   connectedAppChangesFollows: "Alterar sua lista de seguidos",
   connectedAppUploads: "Enviar e excluir arquivos",
   connectedAppRequestsZaps: "Solicitar zaps",
