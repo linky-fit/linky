@@ -4,7 +4,7 @@ import type {
   ConnectedApp,
   makeConnectedAppsRepository,
 } from "@linky-fit/linksync";
-import { Effect, Option } from "effect";
+import { Effect, Option, Semaphore } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { reportAppLog } from "../../inspector/appLog";
 import { liveAtom } from "../session/live";
@@ -35,6 +35,9 @@ export const connectedAppOf = (
 ): ConnectedApp | undefined =>
   registry.get(connectedAppsAtom).find((app) => app.id === id);
 
+/** One change at a time, so each starts from what the one before it stored. */
+const changes = Semaphore.makeUnsafe(1);
+
 /**
  * True once `connectedAppsAtom` shows the change; false when storage refused
  * it, so nothing changed.
@@ -60,6 +63,7 @@ const changeStoredApps = (
     });
     return true;
   }).pipe(
+    changes.withPermit,
     Effect.catchCause(() => Effect.succeed(false)),
     Effect.runPromise,
   );
@@ -83,19 +87,17 @@ export const addConnectedApp = async (
 };
 
 /** False when storage refused it. */
-const updateConnectedApp = async (
+const updateConnectedApp = (
   registry: AtomRegistry.AtomRegistry,
   id: string,
   update: (app: ConnectedApp) => ConnectedApp,
-): Promise<boolean> => {
-  const app = connectedAppOf(registry, id);
-  return (
-    app !== undefined &&
-    changeStoredApps(registry, (repository, owner) =>
-      repository.update(owner, update(app)),
-    )
-  );
-};
+): Promise<boolean> =>
+  changeStoredApps(registry, (repository, owner) => {
+    const app = connectedAppOf(registry, id);
+    return app === undefined
+      ? Effect.succeed(false)
+      : repository.update(owner, update(app));
+  });
 
 /** False when storage refused it. */
 export const allowConnectedApp = (
