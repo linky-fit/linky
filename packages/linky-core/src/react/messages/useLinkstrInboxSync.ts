@@ -344,7 +344,9 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
             // Its authorization may still arrive.
             return FOR_NOW;
           }
-          for (const { event: snapshot, offer } of accepted)
+          for (const { event: snapshot, offer } of accepted) {
+            // The payer only took more time; the countdown shows it.
+            if (snapshot.status === "extended") continue;
             notifyBankOfferSnapshot(
               offer,
               {
@@ -357,6 +359,7 @@ export const useLinkstrInboxSync = (params: UseLinkstrInboxSyncParams) => {
               },
               notificationsCtx,
             );
+          }
           // The offers live in memory, so every open rebuilds them from the snapshots.
           return FOR_NOW;
         }

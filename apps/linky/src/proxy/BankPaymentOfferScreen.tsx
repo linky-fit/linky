@@ -1,13 +1,14 @@
 import { proxyContactsAtom } from "@linky-fit/linky-core/state/contacts/proxyContacts";
 import { ReportWarning, SafetyButton } from "../contacts/Moderation";
 import { RepayButton } from "./RepayButton";
-import { parsePubkey } from "@linky-fit/linkstr";
+import { encodeNpub, parsePubkey, type Pubkey } from "@linky-fit/linkstr";
 import { useAtomValue } from "@linky-fit/linkstr-react";
 import type { Translate } from "@linky-fit/linky-core/i18n/index";
 import {
   bankPaymentOfferStatusTones,
   formatRemainingTime,
   getBankPaymentOfferStatusLabel,
+  getUnmatchedBankPaymentOfferStatus,
 } from "@linky-fit/linky-core/lib/bankPaymentOfferLabels";
 import {
   buildPaymentRows,
@@ -21,14 +22,15 @@ import { useNostrPictureByNpub } from "@linky-fit/linky-core/react/contacts/useP
 import { useDisplayAmounts } from "@linky-fit/linky-core/react/displayAmounts";
 import { useBankOfferCommands } from "@linky-fit/linky-core/react/messages/useBankPaymentOffers";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
+import { unknownNamesAtom } from "@linky-fit/linky-core/state/contacts/chatContacts";
 import { contactsAtom } from "@linky-fit/linky-core/state/contacts/readModel";
-import { bankPaymentOfferMessagesAtom } from "@linky-fit/linky-core/state/messages/bankOffers";
+import {
+  bankPaymentOfferMessagesAtom,
+  contactPubkeysAtom,
+} from "@linky-fit/linky-core/state/messages/bankOffers";
 import { currentPubkeyAtom } from "@linky-fit/linky-core/state/session/session";
-import type {
-  ContactRowLike,
-  LocalNostrMessage,
-} from "@linky-fit/linky-core/types/appTypes";
-import { normalizeNpubIdentifier } from "@linky-fit/linky-core/utils/nostrNpub";
+import type { LocalNostrMessage } from "@linky-fit/linky-core/types/appTypes";
+import { isDeletedContact } from "@linky-fit/linky-core/utils/contactName";
 import { nowSeconds } from "@linky-fit/linky-core/utils/time";
 import {
   BANK_PAYMENT_OFFER_EXTENSION_SEC,
@@ -39,6 +41,7 @@ import {
   isTerminalBankPaymentOfferStatus,
   tryParseBankPayment,
   type BankOfferStatus,
+  type BankOfferStep,
   type BankPaymentOfferCurrency,
 } from "@linky-fit/proxy-payment";
 import {
@@ -92,14 +95,15 @@ const openErrorText = (error: unknown, t: Translate): string | null => {
 
 const contactIdOf = (message: LocalNostrMessage) => message.contactId;
 
-/** The statuses of the one payer thread that took the offer on. */
-const isTakenStatus = (status: BankOfferStatus): boolean =>
-  status === "accepted" ||
-  status === "bank_details_sent" ||
-  status === "bank_paid" ||
-  status === "settled";
 const offerIdOf = (message: LocalNostrMessage) =>
   decodeBankPaymentOffer(message.content)?.offerId ?? "";
+
+interface OfferPerson {
+  readonly name: string;
+  readonly pictureUrl: string | null;
+  /** Not in the user's contacts, which a "?" says beside the name. */
+  readonly unknown: boolean;
+}
 
 /** One proxy payment offer as its offerer or one of its payers follows it. */
 export function BankPaymentOfferScreen() {
@@ -150,6 +154,8 @@ function OfferDetail({
   const mutual = useAtomValue(proxyContactsAtom);
   const ownPubkey = useAtomValue(currentPubkeyAtom);
   const offerMessages = useAtomValue(bankPaymentOfferMessagesAtom);
+  const { contactIdFor, pubkeyFor } = useAtomValue(contactPubkeysAtom);
+  const unknownNames = useAtomValue(unknownNamesAtom);
   const pictures = useNostrPictureByNpub();
   const copyText = useCopyText();
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -176,20 +182,25 @@ function OfferDetail({
     ((entry.info.offererPublicKey ?? "").trim() === (ownPubkey ?? "").trim() ||
       entry.message.direction === "out");
 
+  const selected =
+    offerEntries.find(({ info }) => info.bankPaidAtSec !== null) ??
+    offerEntries.find(({ info }) => info.spdPayload !== null);
+  const closed = offerEntries.find(
+    ({ info }) => info.status === "settled" || info.status === "canceled",
+  );
   const activeEntry =
+    closed ??
+    selected ??
     offerEntries
       .filter(({ info }) => !isTerminalBankPaymentOfferStatus(info.status))
       .sort(compareEntries)
       .at(-1) ??
-    [...offerEntries].sort(compareEntries).at(-1) ??
     entry;
-  // The offerer follows the thread that got furthest; a payer follows their own.
   const timerEntry = isCreatedByMe ? activeEntry : entry;
-  // Back takes the offerer to the payer who took the offer on, or to the proxy payments while nobody has.
-  const takenChatId = isCreatedByMe
-    ? offerEntries.find(({ info }) => isTakenStatus(info.status))?.message
-        .contactId
-    : undefined;
+  const accepting =
+    selected ??
+    (!closed && activeEntry?.info.status === "accepted" ? activeEntry : null);
+  const takenChatId = isCreatedByMe ? accepting?.message.contactId : undefined;
   const salt = useAtomValue(deviceSaltAtom);
   const up = useMemo(
     () =>
@@ -219,7 +230,7 @@ function OfferDetail({
 
   const respond = async (
     message: LocalNostrMessage,
-    status: BankOfferStatus,
+    status: BankOfferStep,
     options?: Parameters<typeof respondToBankPaymentOffer>[2],
   ) => {
     setErrorText(null);
@@ -230,17 +241,26 @@ function OfferDetail({
   const extend = useSingleFlight(async () => {
     const target = timerEntry;
     if (!target || !hasBankPaymentOfferTimedPhase(target.info.status)) return;
-    const expiresAtSec = bankPaymentOfferExpiresAtSec(
-      target.info,
-      target.message.createdAtSec,
-    );
-    if (expiresAtSec === null) return;
-    await respond(target.message, target.info.status, {
-      expiresAtSec:
-        Math.max(expiresAtSec, nowSeconds()) + BANK_PAYMENT_OFFER_EXTENSION_SEC,
-      extensionSec: BANK_PAYMENT_OFFER_EXTENSION_SEC,
-      withPush: true,
-    });
+    // The offerer repeats the message that set the deadline; a payer has a step of their own.
+    const ownStep =
+      target.info.status === "bank_details_sent"
+        ? "bank_details_sent"
+        : "offered";
+    const step = isCreatedByMe ? ownStep : "extended";
+    for (const thread of isCreatedByMe && target.info.status === "offered"
+      ? offerEntries
+      : [target]) {
+      if (thread.info.status !== target.info.status) continue;
+      const expiresAtSec = thread.info.expiresAtSec;
+      if (expiresAtSec === null || expiresAtSec <= nowSeconds()) continue;
+      if (
+        !(await respond(thread.message, step, {
+          expiresAtSec: expiresAtSec + BANK_PAYMENT_OFFER_EXTENSION_SEC,
+          withPush: isCreatedByMe,
+        }))
+      )
+        break;
+    }
   });
   // Accept and decline share one guard: the first tap's answer is final.
   const answering = useRef(false);
@@ -257,7 +277,7 @@ function OfferDetail({
   const accept = useSingleFlight(() => answerWith("accepted"));
   const decline = useSingleFlight(() => answerWith("declined"));
   const confirmPaid = useSingleFlight(async () => {
-    if (entry?.info.status !== "bank_details_sent") return;
+    if (!entry) return;
     await respond(entry.message, "bank_paid");
   });
   const cancel = useSingleFlight(async () => {
@@ -266,7 +286,17 @@ function OfferDetail({
   });
   const bankApp = (open: (spdPayload: string) => Promise<void>) => async () => {
     const payload = (entry?.info.spdPayload ?? "").trim();
-    if (!payload) return;
+    if (
+      !payload ||
+      !entry ||
+      entry.info.status !== "bank_details_sent" ||
+      isBankPaymentOfferExpired(
+        entry.info,
+        entry.message.createdAtSec,
+        nowSeconds(),
+      )
+    )
+      return;
     setErrorText(null);
     await open(payload).catch((error: unknown) =>
       setErrorText(openErrorText(error, t)),
@@ -313,27 +343,63 @@ function OfferDetail({
     </AppScreen>
   );
 
+  const expired =
+    timerEntry &&
+    isBankPaymentOfferExpired(
+      timerEntry.info,
+      timerEntry.message.createdAtSec,
+      nowSec,
+    );
+  const lateReport =
+    entry &&
+    !isCreatedByMe &&
+    entry.info.spdPayload &&
+    !entry.info.bankPaidAtSec &&
+    (entry.info.status === "canceled" ||
+      (expired && entry.info.status === "bank_details_sent")) ? (
+      <Button
+        loading={confirmPaid.busy}
+        disabled={confirmPaid.busy}
+        onPress={() => void confirmPaid.run()}
+      >
+        {t("bankPaymentOfferMarkPaid")}
+      </Button>
+    ) : null;
   if (
     !entry ||
-    isBankPaymentOfferExpired(entry.info, entry.message.createdAtSec, nowSec)
+    (expired &&
+      !(isCreatedByMe && timerEntry?.info.status === "bank_details_sent"))
   )
     return frame(
-      <ClosedOffer
-        title={t("bankPaymentOfferExpiredTitle")}
-        description={t("bankPaymentOfferExpiredDescription")}
-        action={t("close")}
-        onClose={close}
-      />,
+      <>
+        <ClosedOffer
+          title={t("bankPaymentOfferExpiredTitle")}
+          description={t("bankPaymentOfferExpiredDescription")}
+          action={t("close")}
+          onClose={close}
+        />
+        {lateReport}
+        {errorText ? <Notice tone="danger" title={errorText} /> : null}
+      </>,
     );
 
   const amountText = entry.info.amountSat
     ? formatDisplayedAmountText(entry.info.amountSat)
     : entry.info.amountText;
-  const contactOf = (contactId: string) =>
-    contacts.find((contact) => (contact.id ?? "").trim() === contactId.trim());
-  const requesterName =
-    (contactOf(entry.message.contactId)?.name ?? "").trim() ||
-    t("unknownContactTitle");
+  const personOf = (peer: Pubkey | null): OfferPerson => {
+    const npub = peer && encodeNpub(peer);
+    const contactId = peer && contactIdFor(peer);
+    const contact = contacts.find(({ id }) => id === contactId);
+    return {
+      name:
+        contact?.name?.trim() ||
+        (npub && unknownNames[npub]) ||
+        t("unknownContactTitle"),
+      pictureUrl: contactPictureUrl(npub, pictures),
+      unknown: !contact || isDeletedContact(contact),
+    };
+  };
+  const requester = personOf(pubkeyFor(entry.message.contactId));
   const remainingOf = (target: BankPaymentOfferEntry) => {
     const expiresAtSec = bankPaymentOfferExpiresAtSec(
       target.info,
@@ -348,22 +414,9 @@ function OfferDetail({
     const canCancel =
       activeEntry.info.status !== "settled" &&
       activeEntry.info.status !== "canceled";
-    const accepting = offerEntries.find(
-      ({ info }) =>
-        info.status === "accepted" ||
-        info.status === "bank_details_sent" ||
-        info.status === "bank_paid",
-    );
     const acceptingName = accepting
-      ? (contactOf(accepting.message.contactId)?.name ?? "").trim()
+      ? personOf(pubkeyFor(accepting.message.contactId)).name
       : "";
-    const recipient = (contact: ContactRowLike | null | undefined) => ({
-      name: (contact?.name ?? "").trim() || t("unknownContactTitle"),
-      pictureUrl: contactPictureUrl(
-        normalizeNpubIdentifier(contact?.npub ?? ""),
-        pictures,
-      ),
-    });
     const owner = parsePubkey(ownPubkey ?? "");
     const record = owner
       ? bankPaymentOfferStorage
@@ -397,28 +450,36 @@ function OfferDetail({
           ) : null}
         </Stack>
         <Stack gap="$xs">
-          {offerEntries.map((offerEntry) => (
-            <OfferRecipientRow
-              key={offerEntry.message.contactId}
-              {...recipient(contactOf(offerEntry.message.contactId))}
-              status={offerEntry.info.status}
-              label={getBankPaymentOfferStatusLabel(
-                offerEntry.info.status,
-                false,
-                t,
-              )}
-            />
-          ))}
-          {queued.map(({ contact, peer }) => (
+          {offerEntries.map(({ message, info }) => {
+            const status =
+              getUnmatchedBankPaymentOfferStatus(info) ?? info.status;
+            const label = getBankPaymentOfferStatusLabel(status, false, t);
+            return (
+              <OfferRecipientRow
+                key={message.contactId}
+                person={personOf(pubkeyFor(message.contactId))}
+                status={status}
+                label={
+                  status === "canceled" && info.bankPaidAtSec
+                    ? t("bankPaymentOfferStatusBankPaid") + " · " + label
+                    : label
+                }
+              />
+            );
+          })}
+          {queued.map(({ peer }) => (
             <OfferRecipientRow
               key={peer}
-              {...recipient(contact)}
+              person={personOf(peer)}
               status="queued"
               label={t("bankPaymentOfferStatusQueued")}
             />
           ))}
         </Stack>
-        <PaymentConfirmationView chatId={chatId} offerId={offerId} />
+        <PaymentConfirmationView
+          chatId={selected?.message.contactId ?? activeEntry.message.contactId}
+          offerId={offerId}
+        />
         {canSettle ? (
           <RepayButton
             key={offerId}
@@ -485,7 +546,7 @@ function OfferDetail({
   if (entry.info.status === "canceled" && (entry.info.bankPaidAtSec ?? 0) > 0)
     return frame(
       <ClosedOffer
-        title={t("bankPaymentOfferRejectedTitle")}
+        title={t("bankPaymentOfferCanceledTitle")}
         amount={
           <OfferAmount
             amount={entry.info.amountSat ?? amountText}
@@ -494,7 +555,7 @@ function OfferDetail({
         }
         description={t("bankPaymentOfferRejectedDescription").replace(
           "{name}",
-          requesterName,
+          requester.name,
         )}
         action={t("chatImageBackToChat")}
         onClose={close}
@@ -512,22 +573,26 @@ function OfferDetail({
   // A cancellation after the bank details went out keeps the pinned payload, so it never falls through to them.
   if (entry.info.status === "canceled")
     return frame(
-      <ClosedOffer
-        title={t("bankPaymentOfferCanceledTitle")}
-        description={t("bankPaymentOfferCanceledDescription").replace(
-          "{name}",
-          requesterName,
-        )}
-        action={t("close")}
-        onClose={close}
-      />,
+      <>
+        <ClosedOffer
+          title={t("bankPaymentOfferCanceledTitle")}
+          description={t("bankPaymentOfferCanceledDescription").replace(
+            "{name}",
+            requester.name,
+          )}
+          action={t("close")}
+          onClose={close}
+        />
+        {lateReport}
+        {errorText ? <Notice tone="danger" title={errorText} /> : null}
+      </>,
     );
 
   const intro = (
     <RequesterIntro
       amount={entry.info.amountSat ?? amountText}
       currency={entry.info.currency}
-      requesterName={requesterName}
+      requester={requester}
       status={entry.info.status}
       t={t}
     />
@@ -535,8 +600,8 @@ function OfferDetail({
   const remainingSec = remainingOf(entry);
 
   if (entry.info.status === "offered" && entry.message.direction === "in") {
-    const requester = parsePubkey(entry.message.pubkey);
-    const canAccept = requester !== null && mutual.has(requester);
+    const offerer = parsePubkey(entry.message.pubkey);
+    const canAccept = offerer !== null && mutual.has(offerer);
     return frame(
       <>
         <Stack alignItems="center" gap="$md">
@@ -570,9 +635,24 @@ function OfferDetail({
     );
   }
 
-  const payment = entry.info.spdPayload
-    ? tryParseBankPayment(entry.info.spdPayload)
-    : null;
+  if (entry.info.status === "bank_details_sent" && !entry.info.spdPayload) {
+    return frame(
+      <ClosedOffer
+        title={t("spdPaymentInvalid")}
+        description={t("bankPaymentOfferInvalidInstructions").replace(
+          "{name}",
+          requester.name,
+        )}
+        action={t("chatImageBackToChat")}
+        onClose={close}
+      />,
+    );
+  }
+
+  const payment =
+    entry.info.status === "bank_details_sent" && entry.info.spdPayload
+      ? tryParseBankPayment(entry.info.spdPayload)
+      : null;
   if (
     !payment &&
     entry.info.status !== "accepted" &&
@@ -601,7 +681,7 @@ function OfferDetail({
           <MutedCopy>
             {t("bankPaymentOfferWaitingForSatsDescription").replace(
               "{name}",
-              requesterName,
+              requester.name,
             )}
           </MutedCopy>
           {remainingSec !== null ? timer(remainingSec) : null}
@@ -770,23 +850,58 @@ function OfferAmount({
 function RequesterIntro({
   amount,
   currency,
-  requesterName,
+  requester,
   status,
   t,
 }: {
   readonly amount: number | string;
   readonly currency: BankPaymentOfferCurrency | null;
-  readonly requesterName: string;
+  readonly requester: OfferPerson;
   readonly status: BankOfferStatus;
   readonly t: Translate;
 }) {
+  const [before, after] = t("bankPaymentOfferRequestedBy")
+    .split("{name}")
+    .map((part) => part.trim());
   return (
     <Stack alignItems="center" gap="$sm" width="100%">
-      <Text variant="title" textAlign="center">
-        {t("bankPaymentOfferRequestedBy").replace("{name}", requesterName)}
-      </Text>
+      <Avatar
+        size="lg"
+        name={requester.name}
+        uri={requester.pictureUrl ?? undefined}
+      />
+      {requester.unknown ? (
+        // The "?" belongs to the name, so the sentence is laid out around it.
+        <Row
+          flexWrap="wrap"
+          columnGap="$xs"
+          alignItems="center"
+          justifyContent="center"
+        >
+          {before ? <Text variant="title">{before}</Text> : null}
+          <Text variant="title" flexShrink={1}>
+            {requester.name}
+          </Text>
+          <UnknownPill />
+          {after ? <Text variant="title">{after}</Text> : null}
+        </Row>
+      ) : (
+        <Text variant="title" textAlign="center">
+          {t("bankPaymentOfferRequestedBy").replace("{name}", requester.name)}
+        </Text>
+      )}
       <OfferAmount amount={amount} currency={currency} />
       <RecipientProgress status={status} t={t} />
+    </Stack>
+  );
+}
+
+/** Marks someone who is not in the user's contacts, as in the contacts list. */
+function UnknownPill() {
+  return (
+    // The pill aligns to the top of a row; its own box centers it.
+    <Stack>
+      <Pill size="sm" label="?" tone="warning" />
     </Stack>
   );
 }
@@ -855,21 +970,28 @@ const STATUS_TONES: Record<BankOfferStatus | "queued", Tone> = {
 };
 
 function OfferRecipientRow({
-  name,
-  pictureUrl,
+  person,
   status,
   label,
 }: {
-  readonly name: string;
-  readonly pictureUrl: string | null;
+  readonly person: OfferPerson;
   readonly status: BankOfferStatus | "queued";
   readonly label: string;
 }) {
   return (
     <ListRow
       testID={`bank-payment-offer-recipient-${status}`}
-      leading={<Avatar name={name} uri={pictureUrl ?? undefined} />}
-      title={name}
+      leading={
+        <Avatar name={person.name} uri={person.pictureUrl ?? undefined} />
+      }
+      title={
+        <Row gap="$sm">
+          <Text numberOfLines={1} flexShrink={1}>
+            {person.name}
+          </Text>
+          {person.unknown ? <UnknownPill /> : null}
+        </Row>
+      }
       trailing={
         // The pill aligns to the top of a row; its own box centers it.
         <Stack>

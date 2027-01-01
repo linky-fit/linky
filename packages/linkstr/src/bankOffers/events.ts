@@ -1,26 +1,16 @@
 import { Schema } from "effect";
 import { ClientId, Pubkey, RumorId, UnixSeconds } from "../domain/primitives";
-import { BankOfferId, BankOfferStatus } from "./domain";
+import { WrapDelivery } from "../domain/delivery";
+import { bankOfferTerms } from "./domain";
 
 // Offers are multi-party, so authorship and role are independent axes: the
 // class split carries who authored the wrap, `offerer` carries the role.
 const snapshotFields = {
   snapshotId: RumorId,
-  offerId: BankOfferId,
+  ...bankOfferTerms,
   offerer: Pubkey,
-  status: BankOfferStatus,
-  amountText: Schema.String,
-  text: Schema.NullOr(Schema.String),
-  amountSat: Schema.NullOr(Schema.Int),
-  initiatedAtSec: Schema.NullOr(UnixSeconds),
-  bankPaidAtSec: Schema.NullOr(UnixSeconds),
   expiresAtSec: Schema.NullOr(UnixSeconds),
-  extensionSec: Schema.NullOr(Schema.Int),
   spdPayload: Schema.NullOr(Schema.String),
-  /** As the snapshot carried it; `@linky-fit/proxy-payment` validates it. */
-  currency: Schema.NullOr(Schema.String),
-  statusUpdatedAtSec: Schema.NullOr(UnixSeconds),
-  clientId: Schema.NullOr(ClientId),
   sentAt: UnixSeconds,
 };
 
@@ -50,3 +40,15 @@ export const BankOfferInboxEvent = Schema.Union([
   OwnBankOfferSnapshotConfirmed,
 ]);
 export type BankOfferInboxEvent = typeof BankOfferInboxEvent.Type;
+
+export class BankOfferReceipt extends Schema.TaggedClass<BankOfferReceipt>()(
+  "BankOfferReceipt",
+  {
+    snapshot: OwnBankOfferSnapshotConfirmed,
+    rumorId: RumorId,
+    clientId: ClientId,
+    sentAt: UnixSeconds,
+    selfCopy: WrapDelivery,
+    recipientCopy: WrapDelivery,
+  },
+) {}

@@ -1308,17 +1308,20 @@ export const pt = {
     "Seus contatos não poderão mais aceitar a oferta. Quem já aceitou é avisado para não enviar o pagamento bancário.",
   bankPaymentOfferNotPaidConfirmTitle: "O pagamento não chegou?",
   bankPaymentOfferNotPaidConfirmBody:
-    "O pagador é avisado de que o pagamento bancário não chegou, e você não envia os sats. Só continue se realmente não vê o pagamento na sua conta.",
+    "Confirme com o pagador que não há transferência em andamento. O cancelamento impede o reembolso, mas não reverte a transferência.",
   bankPaymentOfferDetails: "Dados do pagamento",
   bankPaymentOfferQr: "QR code do pagamento bancário",
   bankPaymentOfferMarkPaid: "Eu paguei",
   bankPaymentOfferSettle: "Enviar {amount} sats",
+  bankPaymentOfferOriginalDevice:
+    "Envie os sats pelo dispositivo que compartilhou os dados bancários.",
   bankPaymentOfferSettleNotSent:
-    "Os sats não foram enviados, então a oferta continua aberta. Concluir de novo envia um novo token; o criado agora fica no seu histórico, onde você pode recuperá-lo.",
+    "Um token pode já existir. Novas tentativas estão bloqueadas. Confira o histórico e fale com o pagador.",
   bankPaymentOfferNotPaid: "Não pago",
-  bankPaymentOfferRejectedTitle: "Pagamento não recebido",
+  bankPaymentOfferInvalidInstructions:
+    "Não pague. Avise {name} no chat que não pode usar os dados bancários e peça o cancelamento.",
   bankPaymentOfferRejectedDescription:
-    "{name} informou que a transferência não chegou. Se você já pagou, converse pelo chat.",
+    "Você marcou a transferência como paga. Fale com {name} no chat para resolver a situação. Não pague novamente.",
   bankPaymentOfferAcceptedByOther:
     "Outra pessoa aceitou a oferta primeiro, então ela terminou para você.",
   bankPaymentOfferBackupRecipient: "Este contato fica como reserva.",

@@ -80,7 +80,7 @@ const readSpdRecords = (page: Page): Promise<StoredSpdRecord[]> =>
   page.evaluate(
     () =>
       new Promise<StoredSpdRecord[]>((resolve, reject) => {
-        const request = indexedDB.open("linky.bank_payment_offer_spd", 1);
+        const request = indexedDB.open("linky.bank_payment_offer_spd");
         request.onupgradeneeded = () =>
           request.result.createObjectStore("offers", { keyPath: "offerId" });
         request.onerror = () => reject(request.error);
@@ -303,11 +303,22 @@ test("proxy payment: bank details reach exactly one acceptor, who is paid in sat
       // accept — the concurrent second accept this test exists for would
       // silently not happen.
       for (const account of [b, c]) {
-        await expectOfferDetail(account.page, offerId);
+        await expectOfferDetail(
+          account.page,
+          npubToHex(a.identity.npub) + ":" + offerId,
+        );
         // Let both payers receive A's contact list update before disconnecting A.
         await expect(
           account.page.getByTestId("bank-payment-offer-accept"),
         ).toBeEnabled();
+      }
+      await expect(b.page.getByTestId("bank-payment-currency")).toHaveText(
+        "CZK",
+      );
+      // A payer who needs more time moves the deadline on both sides.
+      for (const text of [/^5:\d\d remaining$/, /^6:\d\d remaining$/]) {
+        await b.page.getByTestId("bank-payment-offer-extend").click();
+        await expect(shown(a.page.getByText(text))).toBeVisible();
       }
       // Let both acceptances reach the relay before A can close the loser's offer.
       await a.context.setOffline(true);

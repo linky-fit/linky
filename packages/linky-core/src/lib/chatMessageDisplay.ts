@@ -125,7 +125,12 @@ export const formatChatMessagePreviewText = ({
         direction === "out"
           ? "bankPaymentOfferPreviewOutgoing"
           : "bankPaymentOfferPreviewIncoming";
-      return t(key).replace("{amount}", bankPaymentOffer.amountText);
+      return t(key).replace(
+        "{amount}",
+        bankPaymentOffer.amountSat
+          ? formatDisplayedAmountText(bankPaymentOffer.amountSat)
+          : bankPaymentOffer.amountText,
+      );
     }
     const unmatched = getUnmatchedBankPaymentOfferStatus(bankPaymentOffer);
     if (unmatched === "canceled") {

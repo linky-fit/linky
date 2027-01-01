@@ -1,250 +1,111 @@
 import { Option, Result, Schema } from "effect";
 import {
-  ClientId,
-  isClientId,
   isPubkey,
   isRumorId,
   isUnixSeconds,
-  Pubkey,
-  UnixSeconds,
+  type Pubkey,
+  type UnixSeconds,
 } from "../domain/primitives";
 import type { DropReason } from "../inbox/events";
+import { rumorWithHash, type Rumor } from "../internal/nostrEvent";
 import {
-  firstTrimmedTagValue,
-  Rumor,
-  rumorWithHash,
-  tagValues,
-} from "../internal/nostrEvent";
-import type { NostrTags } from "../internal/nostrEvent";
-import { BankOfferId, BankOfferStatus } from "./domain";
-import type { BankOfferDraft } from "./domain";
+  bankOfferTerms,
+  isOffererBankPaymentOfferStatus,
+  isTimedBankOfferStep,
+  type BankOfferDraft,
+} from "./domain";
 import {
   BankOfferSnapshotReceived,
   OwnBankOfferSnapshotConfirmed,
+  type BankOfferInboxEvent,
 } from "./events";
-import type { BankOfferInboxEvent } from "./events";
 
-export const BANK_OFFER_KIND = 24135;
+export const BANK_OFFER_KIND = 24141;
 export const BANK_OFFER_VALUE = "bank_payment_offer";
 
-const isBankOfferId = Schema.is(BankOfferId);
-const isBankOfferStatus = Schema.is(BankOfferStatus);
-const isNonEmptyTrimmedString = Schema.is(
-  Schema.Trimmed.check(Schema.isNonEmpty()),
-);
-const isPositiveInt = Schema.is(Schema.Int.check(Schema.isGreaterThan(0)));
-const decodeJsonRecord = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
-);
-
-/** The offer-message payload; `null` fields are omitted from the JSON. `text`
- * is the display copy, which the app owns and templates. */
-export interface BankOfferContent {
-  offerId: BankOfferId;
-  offerer: Pubkey;
-  status: BankOfferStatus;
-  amountText: string;
-  text: string;
-  statusUpdatedAtSec: UnixSeconds | null;
-  initiatedAtSec: UnixSeconds | null;
-  bankPaidAtSec: UnixSeconds | null;
-  expiresAtSec: UnixSeconds | null;
-  extensionSec: number | null;
-  amountSat: number | null;
-  spdPayload: string | null;
-  currency: string | null;
-}
-
-/** The single definition of the offer-message wire shape; key order is part of
- * the format, so keep the literal in this order. */
-export const encodeBankOfferContent = (content: BankOfferContent): string =>
-  JSON.stringify({
-    amountText: content.amountText,
-    offerId: content.offerId,
-    offererPublicKey: content.offerer,
-    status: content.status,
-    ...(content.statusUpdatedAtSec === null
-      ? {}
-      : { statusUpdatedAtSec: content.statusUpdatedAtSec }),
-    text: content.text,
-    type: "linky.bank_payment_offer",
-    version: 1,
-    ...(content.initiatedAtSec === null
-      ? {}
-      : { initiatedAtSec: content.initiatedAtSec }),
-    ...(content.bankPaidAtSec === null
-      ? {}
-      : { bankPaidAtSec: content.bankPaidAtSec }),
-    ...(content.expiresAtSec === null
-      ? {}
-      : { expiresAtSec: content.expiresAtSec }),
-    ...(content.extensionSec === null
-      ? {}
-      : { extensionSec: content.extensionSec }),
-    ...(content.amountSat === null ? {} : { amountSat: content.amountSat }),
-    ...(content.spdPayload === null ? {} : { spdPayload: content.spdPayload }),
-    ...(content.currency === null ? {} : { currency: content.currency }),
-  });
+const readTerms = Schema.decodeUnknownOption(Schema.Struct(bankOfferTerms));
+const integer = (value: string | undefined) =>
+  value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
+    ? Number(value)
+    : null;
 
 export const encodeBankOfferRumor = (
   draft: BankOfferDraft,
   author: Pubkey,
   sentAt: UnixSeconds,
-  clientId: ClientId,
-): Rumor => {
-  const content = encodeBankOfferContent({
-    offerId: draft.offerId,
-    offerer: draft.offerer,
-    status: draft.status,
-    amountText: draft.amountText,
-    text: draft.text,
-    statusUpdatedAtSec: sentAt,
-    initiatedAtSec:
-      draft.initiatedAtSec ?? (draft.status === "offered" ? sentAt : null),
-    bankPaidAtSec:
-      draft.bankPaidAtSec ?? (draft.status === "bank_paid" ? sentAt : null),
-    expiresAtSec: draft.expiresAtSec ?? null,
-    extensionSec: draft.extensionSec ?? null,
-    amountSat: draft.amountSat ?? null,
-    spdPayload: draft.spdPayload ?? null,
-    currency: draft.currency ?? null,
-  });
-
-  return rumorWithHash({
+): Rumor =>
+  rumorWithHash({
     pubkey: author,
     created_at: sentAt,
     kind: BANK_OFFER_KIND,
     tags: [
       ["p", draft.to],
-      ["p", author],
-      ["client", clientId],
       ["offer", draft.offerId],
-      ["offerer", draft.offerer],
-      ["linky", BANK_OFFER_VALUE],
       ["status", draft.status],
+      ["sat", String(draft.amountSat)],
+      ["fiat", draft.fiatAmount, draft.currency],
+      ...(isTimedBankOfferStep(draft.status) && draft.expiresAtSec
+        ? [["expires", String(draft.expiresAtSec)]]
+        : []),
+      ["linky", BANK_OFFER_VALUE],
     ],
-    content,
-  });
-};
-
-const trimmedString = (value: unknown): string | null => {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return isNonEmptyTrimmedString(trimmed) ? trimmed : null;
-};
-
-const positiveInt = (value: unknown): number | null => {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    return null;
-  }
-  const integer = Math.trunc(value);
-  return isPositiveInt(integer) ? integer : null;
-};
-
-const unixSeconds = (value: unknown): UnixSeconds | null => {
-  const integer = positiveInt(value);
-  return integer !== null && isUnixSeconds(integer) ? integer : null;
-};
-
-const clientIdOf = (tags: NostrTags): ClientId | null => {
-  const value = firstTrimmedTagValue(tags, "client");
-  return value !== null && isClientId(value) ? value : null;
-};
-
-const decodeContent = (content: string) =>
-  Option.flatMap(decodeJsonRecord(content), (record) => {
-    const offerIdText = trimmedString(record.offerId);
-    const amountText = trimmedString(record.amountText);
-    const offererText = trimmedString(record.offererPublicKey);
-    if (
-      record.type !== "linky.bank_payment_offer" ||
-      offerIdText === null ||
-      !isBankOfferId(offerIdText) ||
-      amountText === null ||
-      !isBankOfferStatus(record.status)
-    ) {
-      return Option.none();
-    }
-    return Option.some({
-      record,
-      offerId: offerIdText,
-      amountText,
-      status: record.status,
-      offererText,
-    });
+    content:
+      draft.status === "bank_details_sent" ? (draft.spdPayload ?? "") : "",
   });
 
 export const decodeBankOfferRumor = (
   rumor: Rumor,
   me: Pubkey,
 ): Result.Result<BankOfferInboxEvent, DropReason> => {
-  const snapshotId = rumor.id;
-  if (
-    rumor.kind !== BANK_OFFER_KIND ||
-    !rumor.tags.some(
-      (tag) => tag[0] === "linky" && tag[1] === BANK_OFFER_VALUE,
-    ) ||
-    !tagValues(rumor.tags, "p").includes(me) ||
-    !isRumorId(snapshotId)
-  ) {
-    return Result.fail("invalid-bank-offer");
+  const invalid = Result.fail<DropReason>("invalid-bank-offer");
+  if (rumor.kind !== BANK_OFFER_KIND || !isRumorId(rumor.id)) return invalid;
+  const tags = new Map<string, string[]>();
+  for (const [name, ...values] of rumor.tags) {
+    if (
+      !name ||
+      !["p", "offer", "status", "sat", "fiat", "expires"].includes(name)
+    )
+      continue;
+    if (tags.has(name) || values.length !== (name === "fiat" ? 2 : 1))
+      return invalid;
+    tags.set(name, values);
   }
-
-  return Option.match(decodeContent(rumor.content), {
-    onNone: () => Result.fail<DropReason>("invalid-bank-offer"),
-    onSome: ({ amountText, offerId, offererText, record, status }) => {
-      const offerer =
-        offererText ?? firstTrimmedTagValue(rumor.tags, "offerer");
-      if (offerer === null || !isPubkey(offerer)) {
-        return Result.fail<DropReason>("invalid-bank-offer");
-      }
-      const participants = tagValues(rumor.tags, "p");
-      const isOffererStatus =
-        status === "offered" ||
-        status === "accepted_by_other" ||
-        status === "bank_details_sent" ||
-        status === "canceled" ||
-        status === "settled";
-      if (
-        !participants.includes(offerer) ||
-        (isOffererStatus
-          ? rumor.pubkey !== offerer
-          : rumor.pubkey === offerer) ||
-        (rumor.pubkey !== me && rumor.pubkey !== offerer && offerer !== me)
-      ) {
-        return Result.fail<DropReason>("invalid-bank-offer");
-      }
-      const snapshot = {
-        snapshotId,
-        offerId,
-        offerer,
-        status,
-        amountText,
-        text: trimmedString(record.text),
-        amountSat: positiveInt(record.amountSat),
-        initiatedAtSec: unixSeconds(record.initiatedAtSec),
-        bankPaidAtSec: unixSeconds(record.bankPaidAtSec),
-        expiresAtSec: unixSeconds(record.expiresAtSec),
-        extensionSec: positiveInt(record.extensionSec),
-        spdPayload: trimmedString(record.spdPayload),
-        currency: trimmedString(record.currency),
-        statusUpdatedAtSec: unixSeconds(record.statusUpdatedAtSec),
-        clientId: clientIdOf(rumor.tags),
-        sentAt: rumor.created_at,
-      };
-      if (rumor.pubkey !== me) {
-        return Result.succeed(
-          new BankOfferSnapshotReceived({ from: rumor.pubkey, ...snapshot }),
-        );
-      }
-      const to =
-        tagValues(rumor.tags, "p")
-          .filter((value) => value !== rumor.pubkey)
-          .find(isPubkey) ?? null;
-      if (to === null) return Result.fail<DropReason>("invalid-bank-offer");
-      return Result.succeed(
-        new OwnBankOfferSnapshotConfirmed({ to, ...snapshot }),
-      );
-    },
+  const to = tags.get("p")?.[0];
+  const author = rumor.pubkey;
+  if (!isPubkey(to) || to === author || (me !== to && me !== author))
+    return invalid;
+  const terms = readTerms({
+    offerId: tags.get("offer")?.[0],
+    status: tags.get("status")?.[0],
+    amountSat: integer(tags.get("sat")?.[0]),
+    fiatAmount: tags.get("fiat")?.[0],
+    currency: tags.get("fiat")?.[1],
   });
+  if (Option.isNone(terms)) return invalid;
+  const { status } = terms.value;
+  const details = status === "bank_details_sent";
+  const expiresAtSec = integer(tags.get("expires")?.[0]);
+  if (isTimedBankOfferStep(status)) {
+    if (!isUnixSeconds(expiresAtSec) || expiresAtSec <= rumor.created_at)
+      return invalid;
+  } else if (tags.has("expires")) return invalid;
+  if (
+    details
+      ? !rumor.content || rumor.content !== rumor.content.trim()
+      : rumor.content !== ""
+  )
+    return invalid;
+  const snapshot = {
+    ...terms.value,
+    snapshotId: rumor.id,
+    sentAt: rumor.created_at,
+    offerer: isOffererBankPaymentOfferStatus(status) ? author : to,
+    spdPayload: details ? rumor.content : null,
+    expiresAtSec: isUnixSeconds(expiresAtSec) ? expiresAtSec : null,
+  };
+  return Result.succeed(
+    author === me
+      ? new OwnBankOfferSnapshotConfirmed({ ...snapshot, to })
+      : new BankOfferSnapshotReceived({ ...snapshot, from: author }),
+  );
 };

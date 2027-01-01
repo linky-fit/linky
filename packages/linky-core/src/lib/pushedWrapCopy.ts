@@ -4,7 +4,7 @@ import type {
   Pubkey,
   WrapInboxEvent,
 } from "@linky-fit/linkstr";
-import { bankPaymentOfferMessageText } from "@linky-fit/proxy-payment";
+
 import {
   getBankPaymentReimbursementCopyForLanguage,
   getChatAttachmentCopyForLanguage,
@@ -32,6 +32,21 @@ export interface PushedWrapCopyContext {
 export const truncateNotificationBody = (value: string): string => {
   const normalized = value.trim();
   return normalized.length <= 140 ? normalized : `${normalized.slice(0, 140)}…`;
+};
+
+const proxyPaymentUpdate = (language: string | null | undefined) => {
+  switch (language?.toLowerCase().split("-")[0]) {
+    case "cs":
+      return "Nová zpráva o zástupné platbě";
+    case "sk":
+      return "Nová správa o zástupnej platbe";
+    case "de":
+      return "Neue Nachricht zur stellvertretenden Zahlung";
+    case "pt":
+      return "Atualização do pagamento por procuração";
+    default:
+      return "Proxy payment update";
+  }
 };
 
 const chatCopy = (
@@ -101,9 +116,7 @@ export const pushedWrapCopy = (
       };
     case "BankOfferSnapshotReceived":
       return {
-        body:
-          event.text ??
-          bankPaymentOfferMessageText(event.amountText, event.status),
+        body: proxyPaymentUpdate(context.language),
         isCashu: false,
         isPaymentNotice: false,
         senderPubkey: event.from,

@@ -207,6 +207,7 @@ export type PayContactOutcome =
   | { readonly _tag: "Insufficient" }
   | {
       readonly _tag: "Failed";
+      readonly deliveryUncertain?: true;
       readonly error: LocalizedError;
     }
   | NetworkFailure
@@ -1048,6 +1049,7 @@ export const makePaymentsCommands = (deps: PaymentsDeps): PaymentsCommands => {
       return {
         _tag: "Failed",
         error: walletError(error, "payNotDelivered"),
+        deliveryUncertain: true,
       };
     }
 

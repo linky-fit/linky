@@ -77,12 +77,14 @@ const snapshotWrap = async (
         new BankOfferDraft({
           to,
           offerId,
-          offerer: offerer.pubkey,
+
           status,
-          amountText: "250 CZK",
-          text: "Can you pay this for me?",
+          fiatAmount: "250.00",
+          currency: "CZK",
           amountSat: 4200,
-          initiatedAtSec: UnixSeconds.make(initiatedAtSec),
+          ...(status === "offered"
+            ? { expiresAtSec: UnixSeconds.make(initiatedAtSec + 300) }
+            : {}),
           sentAt: UnixSeconds.make(sentAt),
         }),
       ),
@@ -231,8 +233,8 @@ describe("the proxy payment offer watchers after the app was away", () => {
     const offeredAt = NOW - 60;
     const queue = bankPaymentOfferStaggerQueue({
       amountSat: 4200,
-      amountText: "250 CZK",
-      currency: null,
+      fiatAmount: "250.00",
+      currency: "CZK",
       delaySec: 10,
       firstSentAtSec: offeredAt,
       offerId,

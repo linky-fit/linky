@@ -184,38 +184,31 @@ export interface BankPaymentOfferExpiryGroup {
   offers: readonly BankPaymentOffer[];
 }
 
-const EXPIRY_STATUS_PRIORITY: readonly BankOfferStatus[] = [
-  "bank_paid",
-  "bank_details_sent",
-  "accepted",
-  "offered",
-];
-
-/** My offers' threads grouped by offer with the deadline of their most advanced phase. */
+/** Once details are out, a timeout stops new transfers but never abandons a possible payment. */
 export const ownBankPaymentOfferExpiries = (
   offers: readonly BankPaymentOffer[],
   me: Pubkey,
-  nowSec: number,
-): BankPaymentOfferExpiryGroup[] => {
-  const live = ownOffers(offers, me).filter(
-    (offer) => !isTerminalBankPaymentOfferStatus(offer.status),
+): BankPaymentOfferExpiryGroup[] =>
+  Array.from(groupByOfferId(ownOffers(offers, me)).values()).flatMap(
+    (group) => {
+      if (
+        group.some(
+          (o) => isWholeOfferTerminalStatus(o.status) || holdsBankDetails(o),
+        )
+      )
+        return [];
+      const live = group.filter(
+        (o) => o.status === "offered" || o.status === "accepted",
+      );
+      if (!live.length) return [];
+      return [
+        {
+          expiresAtSec: Math.max(...live.map((o) => o.expiresAtSec ?? 0)),
+          offers: group,
+        },
+      ];
+    },
   );
-  return Array.from(groupByOfferId(live).values()).flatMap((group) => {
-    const activeStatus = EXPIRY_STATUS_PRIORITY.find((status) =>
-      group.some((offer) => offer.status === status),
-    );
-    if (!activeStatus) return [];
-    const expiresAtSec = Math.max(
-      ...group
-        .filter((offer) => offer.status === activeStatus)
-        .map(
-          (offer) =>
-            bankPaymentOfferExpiresAtSec(offer, offer.createdAtSec) ?? nowSec,
-        ),
-    );
-    return [{ expiresAtSec, offers: group }];
-  });
-};
 
 export interface BankPaymentOfferGroupResponse {
   offer: BankPaymentOffer;
@@ -261,6 +254,11 @@ export const bankPaymentOfferGroupResponses = (
         (offer) =>
           offer.status !== nextStatus &&
           !(nextStatus === "canceled" && offer.status === "settled"),
+      )
+      .sort(
+        (a, b) =>
+          Number(b.bankDetailsSentAtSec !== null) -
+          Number(a.bankDetailsSentAtSec !== null),
       )
       .map((offer) => ({ offer, withPush: offer === pushTarget })),
   };

@@ -1283,17 +1283,20 @@ export const en = {
     "Your contacts can no longer accept the request. Anyone who already accepted it is told not to send the bank payment.",
   bankPaymentOfferNotPaidConfirmTitle: "Payment didn't arrive?",
   bankPaymentOfferNotPaidConfirmBody:
-    "The payer is told the bank payment didn't arrive, and you don't send them the sats. Only continue if you really don't see the payment in your account.",
+    "Confirm with the payer that no transfer is in progress. Canceling stops reimbursement and cannot reverse a bank transfer.",
   bankPaymentOfferDetails: "Payment details",
   bankPaymentOfferQr: "Bank payment QR code",
   bankPaymentOfferMarkPaid: "I paid",
   bankPaymentOfferSettle: "Send {amount} sats",
+  bankPaymentOfferOriginalDevice:
+    "Send the sats from the device that shared the bank details.",
   bankPaymentOfferSettleNotSent:
-    "The sats didn't go out, so the request stays open. Settling it again sends a new token; the one made now stays in your history, where you can reclaim it.",
+    "A token may already exist. Automatic retries are blocked. Check your wallet history and contact the payer.",
   bankPaymentOfferNotPaid: "Not paid",
-  bankPaymentOfferRejectedTitle: "Payment not received",
+  bankPaymentOfferInvalidInstructions:
+    "Do not pay. Tell {name} in chat that you cannot use these bank details. Ask them to cancel this request.",
   bankPaymentOfferRejectedDescription:
-    "{name} reported that the transfer didn’t arrive. If you sent it, contact them in chat.",
+    "You marked this transfer as paid. Contact {name} in chat to resolve it. Do not send it again.",
   bankPaymentOfferAcceptedByOther:
     "Someone else accepted the request first, so it has ended for you.",
   bankPaymentOfferBackupRecipient: "This contact is kept as a backup.",

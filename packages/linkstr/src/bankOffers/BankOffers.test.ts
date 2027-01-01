@@ -1,5 +1,5 @@
 import { Effect, Exit, Layer } from "effect";
-import { ClientId, RelayUrl } from "../domain/primitives";
+import { ClientId, RelayUrl, UnixSeconds } from "../domain/primitives";
 import type { SignedWrapEvent } from "../internal/nostrEvent";
 import { LinkstrIdentity } from "../services/LinkstrIdentity";
 import type { NostrTransport } from "../services/NostrTransport";
@@ -39,37 +39,45 @@ const makeDraft = (status: BankOfferStatus): BankOfferDraft =>
   new BankOfferDraft({
     to: bob.pubkey,
     offerId,
-    offerer: alice.pubkey,
     status,
-    amountText: "1 000 Kč",
-    text: "verbatim text",
+    amountSat: 10000,
+    fiatAmount: "250.00",
+    currency: "CZK",
+    spdPayload: "SPD*test",
+    expiresAtSec: UnixSeconds.make(2100000000),
     clientId,
   });
 
 describe("BankOffers.send", () => {
-  it("publishes bank details self-first and never without the self copy", async () => {
-    const published: Array<SignedWrapEvent> = [];
-    const sent = await runWith(
-      stubWrapTransport(published),
-      Effect.gen(function* () {
-        const bankOffers = yield* BankOffers;
-        return yield* bankOffers.send(makeDraft("bank_details_sent"));
-      }),
-    );
-    assert(Exit.isSuccess(sent));
-    expect(published.map(recipientOf)).toEqual([alice.pubkey, bob.pubkey]);
+  it.each(["offered", "accepted", "bank_details_sent"] as const)(
+    "publishes %s only after the self copy is accepted",
+    async (status) => {
+      const published: Array<SignedWrapEvent> = [];
+      const sent = await runWith(
+        stubWrapTransport(published),
+        Effect.gen(function* () {
+          const bankOffers = yield* BankOffers;
+          return yield* bankOffers.send(makeDraft(status));
+        }),
+      );
+      assert(Exit.isSuccess(sent));
+      expect(published.map(recipientOf)).toEqual([alice.pubkey, bob.pubkey]);
 
-    published.length = 0;
-    const refused = await runWith(
-      stubWrapTransport(published, (wrap) => recipientOf(wrap) === bob.pubkey),
-      Effect.gen(function* () {
-        const bankOffers = yield* BankOffers;
-        return yield* bankOffers.send(makeDraft("bank_details_sent"));
-      }),
-    );
-    expect(published.map(recipientOf)).toEqual([alice.pubkey]);
-    expect(refused).toEqual(
-      Exit.fail(expect.objectContaining({ _tag: "NoRelayReachable" })),
-    );
-  });
+      published.length = 0;
+      const refused = await runWith(
+        stubWrapTransport(
+          published,
+          (wrap) => recipientOf(wrap) === bob.pubkey,
+        ),
+        Effect.gen(function* () {
+          const bankOffers = yield* BankOffers;
+          return yield* bankOffers.send(makeDraft(status));
+        }),
+      );
+      expect(published.map(recipientOf)).toEqual([alice.pubkey]);
+      expect(refused).toEqual(
+        Exit.fail(expect.objectContaining({ _tag: "NoRelayReachable" })),
+      );
+    },
+  );
 });

@@ -5,7 +5,7 @@ import {
   clampBankPaymentOfferRecipientCount,
   clampBankPaymentOfferStaggerDelaySec,
   emptyBankPaymentOfferState,
-  type BankOfferStatus,
+  type BankOfferStep,
   type BankPaymentOfferResponseOptions,
   type BankPaymentOfferState,
 } from "@linky-fit/proxy-payment";
@@ -121,13 +121,10 @@ export const bankOfferDefaultsAtom = kvSeededAtom(
 );
 
 export interface BankPaymentOfferRequest {
-  amountSat?: unknown;
-  amountText: string;
+  amountSat: number | null;
   contacts: readonly ContactRowLike[];
-  /** The bank transfer's currency code; anything unsupported is dropped. */
-  currency?: unknown;
   singleTabRiskAccepted?: boolean;
-  spdPayload?: unknown;
+  spdPayload: string;
   staggerDelaySec?: unknown;
 }
 
@@ -144,7 +141,7 @@ export interface BankOfferCommands {
   /** Answers an offer from its chat row; closing or settling answers every payer. */
   readonly respondToBankPaymentOffer: (
     message: LocalNostrMessage,
-    nextStatus: BankOfferStatus,
+    nextStatus: BankOfferStep,
     options?: BankPaymentOfferResponseOptions,
   ) => Promise<boolean>;
 }

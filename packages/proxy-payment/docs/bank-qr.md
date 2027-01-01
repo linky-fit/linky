@@ -22,13 +22,15 @@ tryParseBankPayment("hello"); // null
 | ---------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `spd`      | `SPD*` prefix                                              | `ACC:IBAN+BIC` is split into `ACC` and `BIC`; values are percent-decoded                         |
 | `epc`      | `BCD` first line                                           | SEPA credit transfer, EUR only; the account must be IBAN-shaped                                  |
-| `bysquare` | base32hex payload, 16 to 4096 characters                   | decoded with the patched `bysquare/pay`; only `PaymentOrder` qualifies                           |
+| `bysquare` | base32hex payload, 16 to 4096 characters                   | decoded with the patched `bysquare/pay`; requires one `PaymentOrder` with a single account       |
 | `payme`    | `https://payme.sk` link, `?V=1` or `/2/{m,e,q,p}/PME` path | Slovak payment link; `IBAN`/`CN`/`PI` become `ACC`/`RN`/reference, a missing `CC` means `EUR`    |
 | `pix`      | `000201` prefix and the `br.gov.bcb.pix` GUI               | Brazilian EMV "BR Code"; the CRC-16 must match, the currency (986) and country (BR) when present |
 
 A payme `PI` of the form `/VS…/SS…/KS…` is split into `X-VS`, `X-SS` and `X-KS`; any other `PI` is kept as `RF`. The amount, when present, must match `^\d+(\.\d{1,2})?$`.
 
 A Pix `ACC` is the Pix key of a static code or the payload URL of a dynamic one (the bank app resolves it); `RN` is the merchant name, `CITY` the merchant city, `MSG` the description and `RF` the txid, omitted when it is the `***` placeholder. `CC` is always `BRL`.
+
+Pass `"offer"` as the second argument to `parseBankPayment` or `tryParseBankPayment` to apply the same restrictions as `getBankPaymentOfferCurrency`. Proxy offers support plain static Pix codes only. [Dynamic Pix amounts come from the bank, and combined codes can include recurring authorization](https://www.bcb.gov.br/content/estabilidadefinanceira/pix/Regulamento_Pix/II_ManualdePadroesparaIniciacaodoPix.pdf#page=30). Linky excludes dynamic codes and extension templates 80–99 from offers. Ordinary scans still read the embedded fields without resolving URLs.
 
 Every parser throws an `Error` whose message is a stable code (`spd-missing-account`, `bank-payment-invalid-epc`, `bank-payment-invalid-pix-crc`, `bank-payment-unsupported`, …) for the consumer to translate. `isBankPaymentPayload(text)` is the cheap classifier for scanned or pasted text; `getBankPaymentOfferCurrency(text)` returns one of `BANK_PAYMENT_OFFER_CURRENCIES` (`"CZK"`, `"EUR"`, `"BRL"`) or `null`.
 
@@ -39,6 +41,8 @@ Every parser throws an `Error` whose message is a stable code (`spd-missing-acco
 A Pix code is rebuilt tag by tag with fresh lengths and CRC: the key or URL goes back into the subtag it came from, the amount is written with two decimals, a cleared `RF` becomes `***`. Pix text is ASCII, so accents are stripped (`João` becomes `Joao`) and anything else non-ASCII throws; `ACC` is a key of up to 77 characters without whitespace (`bank-payment-invalid-account`), `RN` is required and at most 25 characters (`bank-payment-invalid-recipient`), `CITY` is required and at most 15 characters (`bank-payment-invalid-city`), `RF` is alphanumeric and at most 25 characters (`bank-payment-invalid-reference`), `MSG` throws `bank-payment-invalid-message` on bad characters and `bank-payment-invalid-pix` when the merchant account tag would exceed 99 characters.
 
 `formatDomesticBankAccount(iban)` renders CZ/SK IBANs the way their banks display them (`19-2000145399/0800`) and returns `null` for any other country.
+
+Repeated SPD fields, payme.sk parameters and Pix tag ids are rejected, including nested transaction references. A Pix code must have exactly one destination, either a static key or a dynamic URL. Ask for a QR with a single transfer and unambiguous payment details.
 
 ## Decoding bounds
 

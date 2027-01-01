@@ -1,4 +1,4 @@
-import type { BankOfferId } from "@linky-fit/linkstr";
+import { decodeNpub, type BankOfferId } from "@linky-fit/linkstr";
 import type { ContactId } from "@linky-fit/linksync";
 import type { BankPaymentOffer } from "@linky-fit/proxy-payment";
 import React from "react";
@@ -41,12 +41,6 @@ export interface UseContactPaymentsParams {
   pushToast: (message: string) => void;
   rememberFirstPayment: () => void;
   reportShortfall: (shortfall: Shortfall) => void;
-  respondToBankPaymentOfferWithGroupState: (
-    message: LocalNostrMessage,
-    nextStatus: "settled",
-  ) => Promise<boolean>;
-  /** Settles an offer only once the outbox took the payer's token; otherwise the offer stays open. */
-  settleOnlyEnqueuedTokens?: boolean;
   routeKind: string;
   selectedContact: ReturnType<typeof useContacts>[number] | null;
   /** The conversation a token payment went to. */
@@ -81,14 +75,12 @@ export const useContactPayments = ({
   pushToast,
   rememberFirstPayment,
   reportShortfall,
-  respondToBankPaymentOfferWithGroupState,
   routeKind,
   selectedContact,
   openChat,
   openLnAddressPay,
   setLnAddressPay,
   setStatus,
-  settleOnlyEnqueuedTokens = false,
   showPaidOverlay,
   showPaymentSending,
   t,
@@ -170,6 +162,11 @@ export const useContactPayments = ({
           setStatus(t("payNetworkError"));
           return null;
         case "Failed":
+          if (
+            outcome.deliveryUncertain &&
+            args.paymentNoticeContext === "bank_payment_offer"
+          )
+            return "stored";
           setStatus(t(outcome.error.key));
           return null;
         case "Busy":
@@ -264,54 +261,49 @@ export const useContactPayments = ({
   );
 
   const settleBankPaymentOffer = React.useCallback(
-    async (message: LocalNostrMessage) => {
-      if (refuseWhileBusy()) return;
+    async (message: LocalNostrMessage): Promise<TokenMessageSent> => {
+      if (refuseWhileBusy()) return null;
       const offer = getBankPaymentOfferForSettlement(message);
       if (!offer) {
         setStatus(t("spdPaymentOfferFailed"));
-        return;
+        return null;
       }
       if (isBankPaymentOfferCanceled(offer.offerId)) {
         setStatus(t("bankPaymentOfferStatusCanceled"));
-        return;
+        return null;
       }
       if (!offer.amountSat) {
         setStatus(t("payInvalidAmount"));
-        return;
+        return null;
       }
       const contactId = message.contactId.trim();
       const contact =
         contacts.find(
           (candidate) => (candidate.id ?? "").trim() === contactId,
         ) ?? null;
-      if (!contact) {
+      if (!contact || decodeNpub((contact.npub ?? "").trim()) !== offer.peer) {
         setStatus(t("contactNotFound"));
-        return;
+        return null;
       }
 
-      const sent = await sendTokenMessage({
+      return sendTokenMessage({
         contact,
         amountSat: offer.amountSat,
         logCompletedOnly: true,
         paymentNoticeContext: "bank_payment_offer",
         paymentNoticeOfferId: offer.offerId,
+        isPaymentAuthorized: () =>
+          getBankPaymentOfferForSettlement(message)?.snapshotId ===
+          offer.snapshotId,
       });
-      if (sent === null) return;
-      if (sent === "stored" && settleOnlyEnqueuedTokens) {
-        setStatus(t("bankPaymentOfferSettleNotSent"));
-        return;
-      }
-      await respondToBankPaymentOfferWithGroupState(message, "settled");
     },
     [
       contacts,
       getBankPaymentOfferForSettlement,
       isBankPaymentOfferCanceled,
       refuseWhileBusy,
-      respondToBankPaymentOfferWithGroupState,
       sendTokenMessage,
       setStatus,
-      settleOnlyEnqueuedTokens,
       t,
     ],
   );

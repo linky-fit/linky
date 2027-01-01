@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import { settleOffer } from "../proxy/offerSettlement";
 import { BankOfferId } from "@linky-fit/linkstr";
 import { makeIdentity } from "@linky-fit/linkstr/testing";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  webBankPaymentOfferStorage,
   markBankPaymentOfferBankDetailsDelivered,
   readBankPaymentOfferSpdRecord,
   rememberBankPaymentOfferSpdPayload,
@@ -50,6 +52,33 @@ describe("bank payment offer SPD record storage", () => {
     readBankPaymentOfferSpdRecord({ offerId, ownerPubkey });
   const reserve = (peer = pubB, ownerPubkey: string = ownerA) =>
     reserveBankPaymentOfferBankDetails({ offerId: offer1, ownerPubkey, peer });
+
+  it("permits one debit across tabs even after suspension outlasts the lease and QR", async () => {
+    const storage = webBankPaymentOfferStorage;
+    await storage.resolution(ownerA, offer1, () => ({
+      payer: pubB,
+      status: "selected",
+    }));
+    let resolve: (value: "enqueued") => void = () => {};
+    const promise = new Promise<"enqueued">((done) => {
+      resolve = done;
+    });
+    const pay = vi.fn(() => promise);
+    const attempt = () =>
+      settleOffer(
+        storage,
+        { offerId: offer1, offererPublicKey: ownerA, peer: pubB },
+        pay,
+        async () => true,
+      );
+    const first = attempt();
+    await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
+    vi.setSystemTime((NOW + 3601) * 1000);
+    expect(await attempt()).toBe("uncertain");
+    resolve("enqueued");
+    expect(await first).toBe("settled");
+    expect(pay).toHaveBeenCalledOnce();
+  });
 
   it("pins one payer before delivery and never replaces the pin", async () => {
     await remember();

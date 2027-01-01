@@ -47,6 +47,8 @@ export const parseSpdPayment = (input: string): SpdPayment => {
 
     const key = part.slice(0, index).toUpperCase();
     const value = safeDecodeURIComponent(part.slice(index + 1));
+    if (Object.hasOwn(fields, key))
+      throw new Error("bank-payment-duplicate-field");
     fields[key] = value;
   }
 
@@ -120,18 +122,26 @@ const parseEpcPayment = (input: string): BankPayment => {
 
 const BYSQUARE_PAYLOAD_PATTERN = /^[0-9A-V]{16,4096}$/;
 
+const decodeSinglePaymentOrder = (payload: string) => {
+  const model = decodePayBySquare(payload);
+  const payment = model.payments[0];
+  if (
+    model.payments.length !== 1 ||
+    payment?.type !== PaymentOptions.PaymentOrder ||
+    payment.bankAccounts.length !== 1
+  ) {
+    throw new Error("bank-payment-unsupported-bysquare-type");
+  }
+  return { model, payment };
+};
+
 const parsePayBySquarePayment = (input: string): BankPayment => {
   const payload = input.trim();
   if (!BYSQUARE_PAYLOAD_PATTERN.test(payload)) {
     throw new Error("bank-payment-invalid-bysquare");
   }
 
-  const model = decodePayBySquare(payload);
-  const payment = model.payments[0];
-  if (!payment || payment.type !== PaymentOptions.PaymentOrder) {
-    throw new Error("bank-payment-unsupported-bysquare-type");
-  }
-
+  const { payment } = decodeSinglePaymentOrder(payload);
   const account = payment.bankAccounts[0];
   return createBankPayment({
     fields: {
@@ -183,7 +193,10 @@ const isPaymePayload = (payload: string): boolean =>
 const getPaymeAttributes = (url: URL): Record<string, string> => {
   const attributes: Record<string, string> = {};
   for (const [key, value] of url.searchParams) {
-    attributes[key.toUpperCase()] = value;
+    const name = key.toUpperCase();
+    if (Object.hasOwn(attributes, name))
+      throw new Error("bank-payment-duplicate-field");
+    attributes[name] = value;
   }
   return attributes;
 };
@@ -253,7 +266,9 @@ const parseEmvTags = (payload: string): EmvTag[] | null => {
     const length = Number(header.slice(2));
     const value = payload.slice(index + 4, index + 4 + length);
     if (value.length !== length) return null;
-    tags.push({ id: header.slice(0, 2), value });
+    const id = header.slice(0, 2);
+    if (tags.some((tag) => tag.id === id)) return null;
+    tags.push({ id, value });
     index += 4 + length;
   }
   return tags;
@@ -282,22 +297,30 @@ const crc16Ccitt = (text: string): string => {
   return crc.toString(16).toUpperCase().padStart(4, "0");
 };
 
-const isPixMerchantAccountTag = (tag: EmvTag): boolean => {
-  const id = Number(tag.id);
-  if (id < 26 || id > 51) return false;
-  const gui = parseEmvTags(tag.value)?.find((subtag) => subtag.id === "00");
-  return gui?.value.toLowerCase() === PIX_GUI;
+const getEmvTagValue = (tags: readonly EmvTag[], id: string): string =>
+  tags.find((tag) => tag.id === id)?.value ?? "";
+
+const parsePixAccount = (tags: readonly EmvTag[]) => {
+  let result = null;
+  for (const tag of tags) {
+    const id = Number(tag.id);
+    if (id < 26 || id > 51) continue;
+    const account = parseEmvTags(tag.value);
+    if (!account) throw new Error("bank-payment-invalid-pix");
+    if (getEmvTagValue(account, "00").toLowerCase() !== PIX_GUI) continue;
+    const destinations = account.filter(({ id }) => id === "01" || id === "25");
+    if (result || destinations.length > 1)
+      throw new Error("bank-payment-invalid-pix");
+    result = { account, accountTag: tag, destination: destinations[0] };
+  }
+  if (!result) throw new Error("bank-payment-invalid-pix");
+  return result;
 };
 
 const isPixPayload = (payload: string): boolean =>
   payload.startsWith("000201") && /br\.gov\.bcb\.pix/i.test(payload);
 
-interface PixTags {
-  account: EmvTag[];
-  tags: EmvTag[];
-}
-
-const parsePixTags = (payload: string): PixTags => {
+const parsePixTags = (payload: string) => {
   const tags = isPixPayload(payload) ? parseEmvTags(payload) : null;
   if (!tags) throw new Error("bank-payment-invalid-pix");
 
@@ -309,9 +332,10 @@ const parsePixTags = (payload: string): PixTags => {
     throw new Error("bank-payment-invalid-pix-crc");
   }
 
-  const accountTag = tags.find(isPixMerchantAccountTag);
-  const account = accountTag ? parseEmvTags(accountTag.value) : null;
-  if (!account) throw new Error("bank-payment-invalid-pix");
+  const data = tags.find((tag) => tag.id === "62");
+  const additional = data ? parseEmvTags(data.value) : [];
+  if (!additional || (data && !additional.length))
+    throw new Error("bank-payment-invalid-pix");
 
   const currency = tags.find((tag) => tag.id === "53")?.value;
   const country = tags.find((tag) => tag.id === "58")?.value.toUpperCase();
@@ -322,30 +346,36 @@ const parsePixTags = (payload: string): PixTags => {
     throw new Error("bank-payment-invalid-pix");
   }
 
-  return { account, tags };
+  return { ...parsePixAccount(tags), additional, tags };
 };
 
-const getEmvTagValue = (tags: readonly EmvTag[], id: string): string =>
-  tags.find((tag) => tag.id === id)?.value ?? "";
+type PaymentPurpose = "scan" | "offer";
 
-const parsePixPayment = (input: string): BankPayment => {
+const parsePixPayment = (
+  input: string,
+  purpose: PaymentPurpose,
+): BankPayment => {
   const payload = input.trim();
-  const { account, tags } = parsePixTags(payload);
+  const { account, additional, destination, tags } = parsePixTags(payload);
+
+  // Dynamic Pix resolves the amount at the bank. Templates 80–99 can add a recurring mandate.
+  if (
+    purpose === "offer" &&
+    (destination?.id !== "01" ||
+      getEmvTagValue(tags, "01") === "12" ||
+      tags.some((tag) => Number(tag.id) >= 80))
+  )
+    throw new Error("bank-payment-unsupported-pix-offer");
 
   const amount = getEmvTagValue(tags, "54");
   if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) {
     throw new Error("bank-payment-invalid-amount");
   }
 
-  // A dynamic Pix carries the payload URL instead of a key; the bank app
-  // resolves it, so the URL is what identifies where the money goes.
-  const reference = getEmvTagValue(
-    parseEmvTags(getEmvTagValue(tags, "62")) ?? [],
-    "05",
-  );
+  const reference = getEmvTagValue(additional, "05");
   return createBankPayment({
     fields: {
-      ACC: getEmvTagValue(account, "25") || getEmvTagValue(account, "01"),
+      ACC: destination?.value,
       AM: amount,
       CC: "BRL",
       CITY: getEmvTagValue(tags, "60"),
@@ -358,23 +388,29 @@ const parsePixPayment = (input: string): BankPayment => {
   });
 };
 
-export const parseBankPayment = (input: string): BankPayment => {
+export const parseBankPayment = (
+  input: string,
+  purpose: PaymentPurpose = "scan",
+): BankPayment => {
   const payload = input.trim();
   if (isSpdPaymentPayload(payload)) return parseSpdPayment(payload);
   if (payload.replace(/\r\n/g, "\n").startsWith("BCD\n")) {
     return parseEpcPayment(payload);
   }
   if (isPaymePayload(payload)) return parsePaymePayment(payload);
-  if (isPixPayload(payload)) return parsePixPayment(payload);
+  if (isPixPayload(payload)) return parsePixPayment(payload, purpose);
   if (BYSQUARE_PAYLOAD_PATTERN.test(payload)) {
     return parsePayBySquarePayment(payload);
   }
   throw new Error("bank-payment-unsupported");
 };
 
-export const tryParseBankPayment = (input: string): BankPayment | null => {
+export const tryParseBankPayment = (
+  input: string,
+  purpose: PaymentPurpose = "scan",
+): BankPayment | null => {
   try {
-    return parseBankPayment(input);
+    return parseBankPayment(input, purpose);
   } catch {
     return null;
   }
@@ -405,7 +441,7 @@ export const getBankPaymentOfferCurrency = (
   input: string,
 ): BankPaymentOfferCurrency | null => {
   const currency = (
-    tryParseBankPayment(input)?.fields["CC"] ?? ""
+    tryParseBankPayment(input, "offer")?.fields["CC"] ?? ""
   ).toUpperCase();
   return isBankPaymentOfferCurrency(currency) ? currency : null;
 };
@@ -683,22 +719,17 @@ const serializePayBySquarePayment = (
   payload: string,
   fields: Record<string, string>,
 ): string => {
-  const model = decodePayBySquare(payload);
-  const payment = model.payments[0];
-  if (!payment || payment.type !== PaymentOptions.PaymentOrder) {
-    throw new Error("bank-payment-unsupported-bysquare-type");
-  }
-
+  const { model, payment } = decodeSinglePaymentOrder(payload);
   const next = {
     ...payment,
     bankAccounts: [
-      { iban: fields["ACC"] ?? "" },
-      ...payment.bankAccounts.slice(1),
+      {
+        iban: fields["ACC"] ?? "",
+        ...(fields["BIC"] ? { bic: fields["BIC"] } : {}),
+      },
     ],
     beneficiary: { ...payment.beneficiary, name: fields["RN"] ?? "" },
   };
-  const bic = fields["BIC"];
-  if (bic && next.bankAccounts[0]) next.bankAccounts[0].bic = bic;
 
   delete next.amount;
   delete next.constantSymbol;
@@ -717,7 +748,7 @@ const serializePayBySquarePayment = (
 
   return encodePayBySquare({
     ...model,
-    payments: [next, ...model.payments.slice(1)],
+    payments: [next],
   });
 };
 
@@ -777,22 +808,18 @@ const serializePixPayment = (
   payload: string,
   fields: Record<string, string>,
 ): string => {
-  const { account, tags } = parsePixTags(payload);
-  const accountTag = tags.find(isPixMerchantAccountTag);
-  if (!accountTag) throw new Error("bank-payment-invalid-pix");
+  const { account, accountTag, additional, destination, tags } =
+    parsePixTags(payload);
   if (!fields["RN"]) throw new Error("bank-payment-invalid-recipient");
   if (!fields["CITY"]) throw new Error("bank-payment-invalid-city");
 
-  const keySubtagId = account.some((subtag) => subtag.id === "25")
-    ? "25"
-    : "01";
   const nextAccount = replaceEmvTag(
-    replaceEmvTag(account, keySubtagId, fields["ACC"] ?? ""),
+    replaceEmvTag(account, destination?.id ?? "01", fields["ACC"] ?? ""),
     "02",
     fields["MSG"] ?? "",
   );
   const additionalData = replaceEmvTag(
-    parseEmvTags(getEmvTagValue(tags, "62")) ?? [],
+    additional,
     "05",
     fields["RF"] || PIX_EMPTY_TXID,
   );

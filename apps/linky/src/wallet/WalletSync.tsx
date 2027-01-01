@@ -125,7 +125,9 @@ import {
 } from "@linky-fit/linky-core/state/wallet/mintTrust";
 import { contactScanTargetAtom } from "../scan/contactScanTarget";
 import { useScanner } from "../scan/useScanner";
-import { makeOfferSettlement } from "../proxy/offerSettlement";
+
+import { bankPaymentOfferStorage } from "../platform/bankPaymentOfferStorage";
+import { settleOffer } from "../proxy/offerSettlement";
 import { useNetworkReady } from "../shell/useNetworkReady";
 import { useForgetTopupInvoiceRequestOffRoute } from "./topupInvoiceRequest";
 import { useLegacyAcceptedTokenDrain } from "./useLegacyAcceptedTokenDrain";
@@ -512,18 +514,13 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     walletOpRunning,
   });
 
-  const offerSettlement = useMemo(() => makeOfferSettlement(kv), [kv]);
   const settlement = useBankPaymentOfferSettlement();
   const publishSettled = settlement.respondToBankPaymentOfferWithGroupState;
   // Only settling an offer pays from here; the contact pay screen runs its own payments.
   const setPeerMove = useAtomSet(mintMoveOfferAtom);
-  const { settleBankPaymentOffer: payAndPublishSettled } = useContactPayments({
+  const { settleBankPaymentOffer: reimburse } = useContactPayments({
     offerPeerMove: (move) => setPeerMove({ move }),
     ...settlement,
-    respondToBankPaymentOfferWithGroupState: useMemo(
-      () => offerSettlement.recordingDebit(publishSettled),
-      [offerSettlement, publishSettled],
-    ),
     cashuBalance: inventory.balances.spendable,
     contactPayMethod: null,
     contacts,
@@ -542,16 +539,34 @@ export function WalletSync({ active }: { readonly active: boolean }) {
     selectedContact: null,
     setLnAddressPay: () => {},
     setStatus,
-    settleOnlyEnqueuedTokens: true,
     showPaidOverlay,
     showPaymentSending,
     t,
   });
 
   const settleBankPaymentOffer = useCallback(
-    (message: LocalNostrMessage) =>
-      offerSettlement.settle(message, payAndPublishSettled, publishSettled),
-    [offerSettlement, payAndPublishSettled, publishSettled],
+    async (message: LocalNostrMessage) => {
+      const offer = settlement.getBankPaymentOfferForSettlement(message);
+      if (!offer) {
+        setStatus(t("spdPaymentOfferFailed"));
+        return;
+      }
+      try {
+        const result = await settleOffer(
+          bankPaymentOfferStorage,
+          offer,
+          () => reimburse(message),
+          () => publishSettled(message, "settled"),
+        );
+        if (result === "wrongDevice")
+          setStatus(t("bankPaymentOfferOriginalDevice"));
+        if (result === "uncertain")
+          setStatus(t("bankPaymentOfferSettleNotSent"));
+      } catch {
+        setStatus(t("bankPaymentOfferSettleNotSent"));
+      }
+    },
+    [settlement, reimburse, publishSettled, setStatus, t],
   );
 
   const lnurlWithdraw = useLnurlWithdraw({

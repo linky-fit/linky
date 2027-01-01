@@ -1296,17 +1296,20 @@ export const sk = {
     "Kontakty už ponuku nebudú môcť prijať. Kto ju už prijal, dostane správu, aby bankovú platbu neposielal.",
   bankPaymentOfferNotPaidConfirmTitle: "Platba neprišla?",
   bankPaymentOfferNotPaidConfirmBody:
-    "Platiteľ dostane správu, že banková platba neprišla, a satoshi mu nepošlete. Pokračujte len vtedy, keď na účte platbu naozaj nevidíte.",
+    "Overte si s platiteľom, že prevod neprebieha. Zrušenie zastaví vyplatenie satov, ale nevráti bankový prevod.",
   bankPaymentOfferDetails: "Platobné údaje",
   bankPaymentOfferQr: "QR kód bankovej platby",
   bankPaymentOfferMarkPaid: "Zaplatené",
   bankPaymentOfferSettle: "Poslať {amount} sat",
+  bankPaymentOfferOriginalDevice:
+    "Saty pošlite zo zariadenia, ktoré zdieľalo platobné údaje.",
   bankPaymentOfferSettleNotSent:
-    "Saty sa neodoslali, takže ponuka zostáva otvorená. Nové dokončenie pošle nový token; ten vytvorený teraz zostane v histórii, kde ho môžete získať späť.",
+    "Token už mohol vzniknúť. Opakovanie platby je zablokované. Skontrolujte históriu peňaženky a kontaktujte platiteľa.",
   bankPaymentOfferNotPaid: "Nebolo zaplatené",
-  bankPaymentOfferRejectedTitle: "Platba neprišla",
+  bankPaymentOfferInvalidInstructions:
+    "Neplaťte. Napíšte do chatu používateľovi {name}, že údaje nemožno použiť, a požiadajte o zrušenie ponuky.",
   bankPaymentOfferRejectedDescription:
-    "{name} hlási, že platba neprišla. Ak ste ju odoslali, dohodnite sa v čete.",
+    "Platbu ste označili ako odoslanú. Dohodnite sa v chate s používateľom {name}. Neplaťte znova.",
   bankPaymentOfferAcceptedByOther:
     "Niekto iný prijal ponuku rýchlejšie. Pre teba sa teda končí.",
   bankPaymentOfferBackupRecipient: "Tento kontakt je vedený ako náhradník.",

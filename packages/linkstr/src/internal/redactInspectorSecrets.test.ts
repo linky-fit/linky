@@ -4,6 +4,13 @@ const cashuToken =
   "cashuBo2Ftdgtftftftftftftftftftftftftftftftftftftftftftftftftftftftf";
 
 describe("redactInspectorSecrets", () => {
+  it("keeps the selected payer’s bank instructions out of diagnostics", () => {
+    const row = { snapshot: { spdPayload: "private bank QR" } };
+    expect(JSON.stringify(redactInspectorSecrets(row))).not.toContain(
+      "private bank QR",
+    );
+  });
+
   it("drops what a group message says and its image keys", () => {
     const envelope = { _tag: "GroupMessageReceived", from: "peer" };
     expect(

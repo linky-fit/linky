@@ -1,150 +1,157 @@
 import {
   BankOfferDraft,
-  BankOfferId,
   ClientId,
-  Pubkey,
+  isOffererBankPaymentOfferStatus,
+  isTimedBankOfferStep,
   isUnixSeconds,
-  type BankOfferStatus,
-  type UnixSeconds,
+  type BankOfferId,
+  type BankOfferStep,
+  type Pubkey,
 } from "@linky-fit/linkstr";
-import { Schema } from "effect";
-import type { BankPaymentOfferCurrency } from "../bankQr/bankPayment";
-import { bankPaymentOfferMessageText } from "./content";
 import {
-  bankPaymentOfferBankPaidAtSec,
-  offerUpdatedAtSec,
-  type BankPaymentOffer,
-} from "./offer";
-import { isOffererBankPaymentOfferStatus } from "./status";
+  tryParseBankPayment,
+  isBankPaymentOfferCurrency,
+  type BankPaymentOfferCurrency,
+} from "../bankQr/bankPayment";
+import { isBankPaymentOfferExpired, type BankPaymentOffer } from "./offer";
+import {
+  BANK_PAYMENT_OFFER_PHASE_TTL_SEC,
+  hasBankPaymentOfferTimedPhase,
+  isWholeOfferTerminalStatus,
+} from "./status";
 
-const isPubkey = Schema.is(Pubkey);
-const isBankOfferId = Schema.is(BankOfferId);
-const isNonEmptyTrimmedString = Schema.is(
-  Schema.Trimmed.check(Schema.isNonEmpty()),
-);
-const isPositiveInt = Schema.is(Schema.Int.check(Schema.isGreaterThan(0)));
-
-const positiveInt = (value: unknown): number | undefined => {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    return undefined;
-  }
-  const integer = Math.trunc(value);
-  return isPositiveInt(integer) ? integer : undefined;
-};
-
-const positiveUnixSeconds = (value: unknown): UnixSeconds | undefined => {
-  const integer = positiveInt(value);
-  return integer !== undefined && isUnixSeconds(integer) ? integer : undefined;
+export const bankPaymentTerms = (payload: string) => {
+  const fields = tryParseBankPayment(payload, "offer")?.fields;
+  const currency = fields?.["CC"]?.toUpperCase();
+  const amount = fields?.["AM"];
+  if (
+    !currency ||
+    !isBankPaymentOfferCurrency(currency) ||
+    !amount ||
+    !/^\d+(\.\d{1,2})?$/.test(amount)
+  )
+    return null;
+  const [whole = "", fraction = ""] = amount.split(".");
+  const fiatAmount =
+    whole.replace(/^0+(?=\d)/, "") + "." + fraction.padEnd(2, "0");
+  if (fiatAmount === "0.00" || fiatAmount.length > 18) return null;
+  return { currency, fiatAmount };
 };
 
 export const newBankPaymentOfferClientId = (): ClientId =>
   ClientId.make(crypto.randomUUID());
 
 export const bankPaymentOfferedDraft = (args: {
-  amountSat: number | null;
-  amountText: string;
-  currency?: BankPaymentOfferCurrency | null;
-  expiresAtSec?: number | null;
+  amountSat: number;
+  fiatAmount: string;
+  currency: BankPaymentOfferCurrency;
+  expiresAtSec?: number;
   offerId: BankOfferId;
   offerer: Pubkey;
   to: Pubkey;
+  nowSec: number;
 }): BankOfferDraft | null => {
-  const amountText = args.amountText.trim();
-  const text = bankPaymentOfferMessageText(amountText, "offered");
+  const expires =
+    args.expiresAtSec ?? args.nowSec + BANK_PAYMENT_OFFER_PHASE_TTL_SEC;
   if (
-    !isPubkey(args.to) ||
-    !isPubkey(args.offerer) ||
     args.to === args.offerer ||
-    !isBankOfferId(args.offerId) ||
-    !isNonEmptyTrimmedString(amountText) ||
-    !isNonEmptyTrimmedString(text)
-  ) {
+    !isUnixSeconds(expires) ||
+    expires <= args.nowSec ||
+    !isUnixSeconds(args.nowSec)
+  )
     return null;
-  }
-  const amountSat = positiveInt(args.amountSat);
-  const expiresAtSec = positiveUnixSeconds(args.expiresAtSec);
-  const currency = args.currency ?? null;
   return new BankOfferDraft({
     to: args.to,
     offerId: args.offerId,
-    offerer: args.offerer,
     status: "offered",
-    amountText,
-    text,
-    ...(amountSat === undefined ? {} : { amountSat }),
-    ...(expiresAtSec === undefined ? {} : { expiresAtSec }),
-    ...(currency === null ? {} : { currency }),
+    amountSat: args.amountSat,
+    fiatAmount: args.fiatAmount,
+    currency: args.currency,
+    expiresAtSec: expires,
+    sentAt: args.nowSec,
     clientId: newBankPaymentOfferClientId(),
   });
 };
 
 export interface BankPaymentOfferResponseOptions {
-  expiresAtSec?: number | null;
-  extensionSec?: number | null;
-  spdPayload?: string | null;
+  expiresAtSec?: number;
+  spdPayload?: string;
   withPush?: boolean;
 }
 
-/**
- * The next snapshot of a known thread, or null when `me` may not send
- * `nextStatus` on it. Dated no earlier than the thread's last update, so a
- * peer whose clock runs ahead never finds the answer stale.
- */
+const maySend = (
+  offer: BankPaymentOffer,
+  next: BankOfferStep,
+  nowSec: number,
+) => {
+  const { status } = offer;
+  if (next === "bank_paid")
+    return (
+      !!offer.spdPayload &&
+      (status === "bank_details_sent" ||
+        (status === "canceled" &&
+          offer.bankDetailsSentAtSec !== null &&
+          offer.bankPaidAtSec === null))
+    );
+  if (isWholeOfferTerminalStatus(status)) return false;
+  if (next === "canceled" || next === "settled") return true;
+  if (next === "accepted_by_other")
+    return status === "offered" || status === "accepted";
+  if (isBankPaymentOfferExpired(offer, offer.createdAtSec, nowSec))
+    return false;
+  if (next === "bank_details_sent")
+    return status === "accepted" || status === "bank_details_sent";
+  if (next === "extended") return hasBankPaymentOfferTimedPhase(status);
+  // Repeating the invitation extends it, also for a payer who accepted.
+  if (next === "offered") return status === "offered" || status === "accepted";
+  return status === "offered";
+};
+
 export const bankPaymentOfferResponseDraft = (
   offer: BankPaymentOffer,
-  nextStatus: BankOfferStatus,
+  nextStatus: BankOfferStep,
   me: Pubkey,
   nowSec: number,
   options: BankPaymentOfferResponseOptions = {},
 ): BankOfferDraft | null => {
-  const offerer = offer.offererPublicKey;
-  const to = offer.peer;
-  const extensionSec = positiveInt(options.extensionSec);
-  const text = bankPaymentOfferMessageText(
-    offer.amountText,
-    nextStatus,
-    extensionSec,
-  );
   if (
-    !isPubkey(offerer) ||
-    !isPubkey(to) ||
-    to === me ||
-    isOffererBankPaymentOfferStatus(nextStatus) !== (offerer === me) ||
-    !isBankOfferId(offer.offerId) ||
-    !isNonEmptyTrimmedString(offer.amountText) ||
-    !isNonEmptyTrimmedString(text)
-  ) {
+    offer.peer === me ||
+    !offer.currency ||
+    isOffererBankPaymentOfferStatus(nextStatus) !==
+      (offer.offererPublicKey === me) ||
+    !maySend(offer, nextStatus, nowSec)
+  )
     return null;
+  const sentAt = nowSec;
+  if (!isUnixSeconds(sentAt)) return null;
+  const details = nextStatus === "bank_details_sent";
+  const timed = isTimedBankOfferStep(nextStatus);
+  const expires =
+    options.expiresAtSec ??
+    (offer.status === nextStatus
+      ? offer.expiresAtSec
+      : sentAt + BANK_PAYMENT_OFFER_PHASE_TTL_SEC);
+  if (timed && (!isUnixSeconds(expires) || expires <= sentAt)) return null;
+  const payload = offer.spdPayload ?? options.spdPayload?.trim();
+  if (details) {
+    const terms = payload ? bankPaymentTerms(payload) : null;
+    if (
+      terms?.fiatAmount !== offer.fiatAmount ||
+      terms.currency !== offer.currency
+    )
+      return null;
   }
-
-  const initiatedAtSec = positiveUnixSeconds(
-    offer.initiatedAtSec ?? offer.createdAtSec,
-  );
-  const bankPaidAtSec = positiveUnixSeconds(
-    bankPaymentOfferBankPaidAtSec(offer),
-  );
-  const expiresAtSec = positiveUnixSeconds(options.expiresAtSec);
-  const amountSat = positiveInt(offer.amountSat);
-  const spdPayload = (options.spdPayload ?? offer.spdPayload ?? "").trim();
-  const sentAt = positiveUnixSeconds(
-    Math.max(nowSec, offerUpdatedAtSec(offer)),
-  );
   return new BankOfferDraft({
-    to,
-    offerId: offer.offerId,
-    offerer,
+    to: offer.peer,
+    offerId: offer.wireOfferId,
     status: nextStatus,
-    amountText: offer.amountText,
-    text,
-    ...(amountSat === undefined ? {} : { amountSat }),
-    ...(initiatedAtSec === undefined ? {} : { initiatedAtSec }),
-    ...(bankPaidAtSec === undefined ? {} : { bankPaidAtSec }),
-    ...(expiresAtSec === undefined ? {} : { expiresAtSec }),
-    ...(extensionSec === undefined ? {} : { extensionSec }),
-    ...(isNonEmptyTrimmedString(spdPayload) ? { spdPayload } : {}),
-    ...(offer.currency === null ? {} : { currency: offer.currency }),
-    ...(options.withPush === undefined ? {} : { pushMark: options.withPush }),
+    amountSat: offer.amountSat,
+    currency: offer.currency,
+    fiatAmount: offer.fiatAmount,
+    sentAt,
     clientId: newBankPaymentOfferClientId(),
-    ...(sentAt === undefined ? {} : { sentAt }),
+    ...(timed && isUnixSeconds(expires) ? { expiresAtSec: expires } : {}),
+    ...(details && payload ? { spdPayload: payload } : {}),
+    ...(options.withPush === undefined ? {} : { pushMark: options.withPush }),
   });
 };

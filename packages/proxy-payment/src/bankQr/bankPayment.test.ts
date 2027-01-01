@@ -229,6 +229,30 @@ describe("pixPayment", () => {
     expect(getBankPaymentOfferCurrency(PIX_USD)).toBeNull();
   });
 
+  it("rejects CRC-valid Pix codes with competing destinations or transaction references", () => {
+    const keyAndUrl =
+      "00020126610014br.gov.bcb.pix0115bob@example.com2520pix.example.org/test520400005303986540510.005802BR5903Bob6003RIO62070503ABC6304C6C9";
+    const twoReferences =
+      "00020126370014br.gov.bcb.pix0115bob@example.com520400005303986540510.005802BR5903Bob6003RIO62140503ABC0503DEF63044284";
+    for (const payload of [keyAndUrl, twoReferences]) {
+      expect(() => parseBankPayment(payload)).toThrow(
+        /^bank-payment-invalid-pix$/,
+      );
+    }
+  });
+
+  it("keeps dynamic and combined Pix codes scannable but out of fixed-price offers", () => {
+    const dynamic =
+      "00020126420014br.gov.bcb.pix2520pix.example.org/test520400005303986540510.005802BR5903Bob6003RIO62070503ABC63040C2D";
+    const combined =
+      "00020126370014br.gov.bcb.pix0115bob@example.com520400005303986540510.005802BR5903Bob6003RIO62070503ABC80430014br.gov.bcb.pix2521pix.example.org/recur630458B1";
+    for (const payload of [dynamic, combined]) {
+      expect(parseBankPayment(payload).fields["AM"]).toBe("10.00");
+      expect(getBankPaymentOfferCurrency(payload)).toBeNull();
+      expect(tryParseBankPayment(payload, "offer")).toBeNull();
+    }
+  });
+
   it("re-encodes edits with fresh lengths and CRC, cents and a txid", () => {
     const payment = parseBankPayment(PIX_STATIC);
 

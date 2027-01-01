@@ -193,7 +193,6 @@ const setup = async () => {
       openLnAddressPay: vi.fn(),
       payAmount: "10",
       pushToast: vi.fn(),
-      respondToBankPaymentOfferWithGroupState: async () => true,
       routeKind: "contactPay",
       selectedContact: contact,
       setLnAddressPay: vi.fn(),
@@ -279,7 +278,9 @@ describe("a payment started while a token is being received", () => {
     ["a contact", ({ contacts }) => contacts.paySelectedContact()],
     [
       "an offer's settlement",
-      ({ contacts }) => contacts.settleBankPaymentOffer(offerMessage),
+      async ({ contacts }) => {
+        await contacts.settleBankPaymentOffer(offerMessage);
+      },
     ],
   ])("never sends %s later", async (_name, pay) => {
     const { latest, registry } = await setup();

@@ -1,6 +1,7 @@
 import type { BankOfferId, Pubkey } from "@linky-fit/linkstr";
 import {
   BankPaymentOfferSpdRecord,
+  BankPaymentResolution,
   isLiveSpdRecord,
   type BankPaymentOfferStorage,
 } from "@linky-fit/linky-core/lib/bankPaymentOfferStorage";
@@ -85,6 +86,20 @@ export const makeKvBankPaymentOfferStorage = (
     attempt(() => storage.removeItem(staggerKey(offerId)), undefined);
 
   return {
+    resolution: async (owner, id, change) => {
+      const key = `linky.proxyPaymentResolution.${owner}.${id}`;
+      const raw = storage.getItem(key);
+      const current =
+        raw === null
+          ? null
+          : Schema.decodeUnknownSync(
+              Schema.fromJsonString(BankPaymentResolution),
+            )(raw);
+      const next = change ? change(current) : current;
+      if (change && next && next !== current)
+        storage.setItem(key, JSON.stringify(next));
+      return next;
+    },
     canLockAcrossTabs: () => true,
     withLeaseLock: async ({ key, fn }) => {
       if (held.has(key)) throw new Error(`Lock is held: ${key}`);

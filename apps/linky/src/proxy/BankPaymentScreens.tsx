@@ -186,9 +186,7 @@ function BankPaymentReview({ payment }: { readonly payment: BankPayment }) {
     setOfferStatus(null);
     const offer = await requestBankPaymentOffer({
       amountSat,
-      amountText,
       contacts: selected,
-      currency: currencyCode,
       singleTabRiskAccepted,
       spdPayload: edited.payload,
       staggerDelaySec: offerDelaySec,

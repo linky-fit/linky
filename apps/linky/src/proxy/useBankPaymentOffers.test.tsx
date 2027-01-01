@@ -23,7 +23,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { nip19 } from "nostr-tools";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLinkyBankPaymentOfferEvent } from "@linky-fit/linky-core/testing/bankPaymentOfferEvent";
+
 import { renderIntoDocument } from "../../test/renderIntoDocument";
 import {
   readBankPaymentOfferSpdRecord,
@@ -80,17 +80,14 @@ const snapshot = (
     offerId: BankOfferId.make("offer-1"),
     offerer: owner.pubkey,
     status,
-    amountText: "250 Kč",
-    text: null,
+    fiatAmount: "250.00",
     amountSat: 100,
-    initiatedAtSec: UnixSeconds.make(NOW),
-    bankPaidAtSec: null,
-    expiresAtSec: null,
-    extensionSec: null,
-    spdPayload: null,
-    currency: null,
-    statusUpdatedAtSec: UnixSeconds.make(sentAt),
-    clientId: null,
+    expiresAtSec:
+      status === "offered" || status === "bank_details_sent"
+        ? UnixSeconds.make(sentAt + 300)
+        : null,
+    spdPayload: status === "bank_details_sent" ? SPD : null,
+    currency: "CZK",
     sentAt: UnixSeconds.make(sentAt),
   };
   return status === "offered" ||
@@ -108,7 +105,8 @@ const persistedRow = (
   createdAtSec = NOW,
 ): LocalNostrMessage => ({
   contactId,
-  content: createLinkyBankPaymentOfferEvent({
+  content: JSON.stringify({
+    type: "linky.bank_payment_offer",
     amountText: "250 Kč",
     clientId: `${contactId}-${status}`,
     createdAt: createdAtSec,
@@ -117,7 +115,7 @@ const persistedRow = (
     recipientPublicKey: recipient.pubkey,
     senderPublicKey: owner.pubkey,
     status,
-  }).content,
+  }),
   createdAtSec,
   direction: "out",
   id: `${contactId}-${status}`,
@@ -132,22 +130,19 @@ const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
   const clientId = draft.clientId ?? ClientId.make("sent-client");
   return new BankOfferReceipt({
     clientId,
-    content: createLinkyBankPaymentOfferEvent({
-      amountText: draft.amountText,
-      amountSat: draft.amountSat ?? null,
-      clientId,
-      createdAt: sentAt,
-      currency: draft.currency ?? null,
-      expiresAtSec: draft.expiresAtSec ?? null,
-      initiatedAtSec: draft.initiatedAtSec ?? null,
+    snapshot: new OwnBankOfferSnapshotConfirmed({
+      to: draft.to,
+      offerer: owner.pubkey,
       offerId: draft.offerId,
-      offererPublicKey: draft.offerer,
-      recipientPublicKey: draft.to,
-      senderPublicKey: owner.pubkey,
-      spdPayload: draft.spdPayload ?? null,
+      snapshotId: rumorId(),
+      sentAt,
       status: draft.status,
-    }).content,
-    offerId: draft.offerId,
+      amountSat: draft.amountSat,
+      fiatAmount: draft.fiatAmount,
+      currency: draft.currency,
+      expiresAtSec: draft.expiresAtSec ?? null,
+      spdPayload: draft.spdPayload ?? null,
+    }),
     recipientCopy: new WrapDelivery({
       acceptedBy: [],
       rejectedBy: [],
@@ -160,7 +155,6 @@ const receipt = (draft: BankOfferDraft): BankOfferReceipt => {
       wrapId: WrapId.make("33".repeat(32)),
     }),
     sentAt,
-    status: draft.status,
   });
 };
 
@@ -265,7 +259,6 @@ describe("useBankPaymentOffers", () => {
     expect(
       await current().requestBankPaymentOffer({
         contacts,
-        amountText: "250 Kč",
         amountSat: 100,
         spdPayload: SPD,
       }),
@@ -310,7 +303,6 @@ describe("useBankPaymentOffers", () => {
     expect(
       await current().requestBankPaymentOffer({
         contacts,
-        amountText: "250 Kč",
         amountSat: 100,
         spdPayload: SPD,
       }),
@@ -383,7 +375,7 @@ describe("useBankPaymentOffers", () => {
         ...paid,
         content: paid.content.replace("250", "25000"),
       })?.amountText,
-    ).toBe("250 Kč");
+    ).toBe("250.00 CZK");
     expect(
       current().getBankPaymentOfferForSettlement({
         ...paid,
@@ -449,6 +441,33 @@ describe("useBankPaymentOffers", () => {
     ]);
     await act(async () => vi.advanceTimersByTimeAsync(30_000));
     expect(sendBankOfferMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries only the missing final message after recovering a settled offer", async () => {
+    await webBankPaymentOfferStorage.resolution(
+      owner.pubkey,
+      BankOfferId.make("offer-1"),
+      () => ({ payer: recipient.pubkey, status: "settled" }),
+    );
+    sendBankOfferMock.mockImplementationOnce(async () =>
+      Exit.fail(new Error("offline")),
+    );
+    const current = await setup();
+    await act(async () => {
+      current().applyBankPaymentOfferSnapshot(snapshot("settled"));
+      current().applyBankPaymentOfferSnapshot(
+        snapshot("offered", second.pubkey),
+      );
+    });
+    await settle();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    await settle();
+    expect(
+      sendBankOfferMock.mock.calls.map(([draft]) => [draft.status, draft.to]),
+    ).toEqual([
+      ["settled", second.pubkey],
+      ["settled", second.pubkey],
+    ]);
   });
 
   it("pins the first attempted recipient across a failed publish and a reordered acceptance", async () => {

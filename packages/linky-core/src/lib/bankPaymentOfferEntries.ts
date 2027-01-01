@@ -35,6 +35,7 @@ export interface BankPaymentConfirmation {
 const getEntryTime = (entry: BankPaymentOfferEntry): number =>
   entry.info.statusUpdatedAtSec || entry.message.createdAtSec || 0;
 
+/** By phase, then by deadline: one payer may have taken more time than the others. */
 export const compareEntries = (
   left: BankPaymentOfferEntry,
   right: BankPaymentOfferEntry,
@@ -44,7 +45,10 @@ export const compareEntries = (
     bankPaymentOfferStatusRank(right.info.status);
   if (rankDelta !== 0) return rankDelta;
 
-  return getEntryTime(left) - getEntryTime(right);
+  return (
+    (left.info.expiresAtSec ?? 0) - (right.info.expiresAtSec ?? 0) ||
+    getEntryTime(left) - getEntryTime(right)
+  );
 };
 
 // Offer rows are unique per contact and offer, so the thread is a plain lookup.
@@ -79,11 +83,11 @@ export const findPaymentConfirmation = (
     if (
       !info ||
       info.offerId !== offerId.trim() ||
-      (info.status !== "bank_paid" && info.status !== "settled")
+      (!info.bankPaidAtSec && info.status !== "bank_paid")
     ) {
       continue;
     }
-    const rumorId = (message.rumorId ?? "").trim();
+    const rumorId = (info.bankPaidId ?? message.rumorId ?? "").trim();
     if (rumorId) paymentMessageIds.add(rumorId);
   }
 

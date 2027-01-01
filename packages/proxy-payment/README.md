@@ -2,7 +2,7 @@
 
 The proxy bank-payment domain: a scanned bank QR that contacts are asked to pay for sats.
 
-The package parses and re-encodes bank QRs and holds the offer rules: a reducer that folds snapshots and send receipts into one authorized thread per peer and offer, selectors over that state, drafts for the next snapshot, and the stagger schedule for delayed recipients. `@linky-fit/linkstr` carries the kind 24135 snapshots between devices ([bank offers](../linkstr/docs/payment-kinds.md#bank-offers)).
+The package parses and re-encodes bank QRs and holds the offer rules: a reducer that folds snapshots and send receipts into one authorized thread per peer and offer, selectors over that state, drafts for the next snapshot, and the stagger schedule for delayed recipients. `@linky-fit/linkstr` carries the kind 24141 snapshots between devices ([bank offers](../linkstr/docs/payment-kinds.md#bank-offers)).
 
 ## Design rules
 

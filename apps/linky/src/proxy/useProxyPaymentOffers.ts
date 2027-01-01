@@ -3,7 +3,7 @@ import { useBankPaymentOffers } from "@linky-fit/linky-core/react/messages/useBa
 
 type UseProxyPaymentOffersParams = Omit<
   Parameters<typeof useBankPaymentOffers>[0],
-  "active" | "leaveDueOffersToExpiry"
+  "active"
 > & {
   /** The Nostr runtime may run: hydrated, identity settled, online and in the foreground. */
   readonly networkEnabled: boolean;
@@ -24,6 +24,5 @@ export const useProxyPaymentOffers = ({
   return useBankPaymentOffers({
     ...params,
     active: networkEnabled && inboxCaughtUp,
-    leaveDueOffersToExpiry: true,
   });
 };

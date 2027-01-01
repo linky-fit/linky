@@ -16,8 +16,7 @@ const at = (offset: number) => UnixSeconds.make(START + offset);
 
 const book = (...events: ReturnType<typeof snapshot>[]) =>
   events.reduce<BankPaymentOfferState>(
-    (state, event) =>
-      applyBankPaymentOfferSnapshot(state, event, me, START + 1).state,
+    (state, event) => applyBankPaymentOfferSnapshot(state, event, me).state,
     emptyBankPaymentOfferState,
   ).offers;
 
@@ -52,7 +51,7 @@ describe("bankPaymentOfferResponderSteps", () => {
     );
     expect(offers.find((offer) => offer.peer === payer)).toMatchObject({
       bankDetailsSentAtSec: START + 3,
-      status: "accepted",
+      status: "bank_details_sent",
     });
     const [step] = bankPaymentOfferResponderSteps(offers, me);
     expect(step?.winner?.peer).toBe(payer);
