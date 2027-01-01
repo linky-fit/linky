@@ -4,7 +4,6 @@ import {
   type SignerRequest,
 } from "@linky-fit/linkstr";
 import { RegistryContext, useAtomValue } from "@linky-fit/linkstr-react";
-import type { I18nKey, Translate } from "@linky-fit/linky-core/i18n/index";
 import { useSetStatus } from "@linky-fit/linky-core/react/shell";
 import { useTranslation } from "@linky-fit/linky-core/react/useTranslation";
 import {
@@ -20,38 +19,11 @@ import {
 } from "@linky-fit/linky-core/utils/formatting";
 import { Button, Card, Dialog, Notice, Stack, Text } from "@linky-fit/ui";
 import { useContext, useEffect, useState } from "react";
+import { signerActionOf, signerRequestLabel } from "./signerActions";
 import { useConnectedAppLabel } from "./useConnectedAppLabel";
 
-const ACTION_BY_KIND: Readonly<Record<number, I18nKey>> = {
-  0: "signerActionProfile",
-  3: "signerActionFollows",
-  4: "signerActionMessage",
-  5: "signerActionDelete",
-  13: "signerActionMessage",
-  1059: "signerActionMessage",
-  9734: "signerActionZap",
-  10002: "signerActionRelays",
-  10050: "signerActionRelays",
-  24242: "signerActionUpload",
-  30023: "signerActionArticle",
-};
 /** A tap meant for the last request must not answer the one that replaces it. */
 const ARM_DELAY_MS = 600;
-
-const actionOf = (request: SignerRequest, t: Translate): string => {
-  if (request.method === "sign_event") {
-    const { kind } = request.template;
-    const action = ACTION_BY_KIND[kind];
-    return action
-      ? t(action)
-      : t("signerActionEvent").replace("{kind}", String(kind));
-  }
-  return t(
-    request.method.endsWith("_decrypt")
-      ? "signerActionDecrypt"
-      : "signerActionEncrypt",
-  );
-};
 
 /** All the user would sign or hand over, as the app sent it, so padding cannot hide a part; a ciphertext says nothing. */
 const previewOf = (request: SignerRequest): string => {
@@ -76,7 +48,7 @@ export function SignerPromptDialog({
   const setStatus = useSetStatus();
   const registry = useContext(RegistryContext);
   const { detail, name } = useConnectedAppLabel()(
-    useAtomValue(connectedAppsAtom).find(({ id }) => id === prompt.appId),
+    useAtomValue(connectedAppsAtom)?.find(({ id }) => id === prompt.appId),
   );
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -86,7 +58,9 @@ export function SignerPromptDialog({
 
   const { permission, request } = prompt;
   const answer = (value: SignerAnswer) => async () => {
-    const saved = await answerSignerPrompt(registry, prompt, value);
+    // Allowing an action for good covers every permission it needs.
+    const grants = signerActionOf(permission)?.permissions;
+    const saved = await answerSignerPrompt(registry, prompt, value, grants);
     if (!saved)
       setStatus(
         t(
@@ -95,7 +69,7 @@ export function SignerPromptDialog({
       );
     else if (value === "disconnect") closeAppConnection(registry, prompt.appId);
   };
-  const title = actionOf(request, t);
+  const title = signerRequestLabel(permission, t);
   const preview = previewOf(request);
   const rememberable = isRememberableSignerPermission(permission);
   const warning = !rememberable

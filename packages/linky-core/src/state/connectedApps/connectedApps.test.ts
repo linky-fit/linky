@@ -145,7 +145,7 @@ it("signs basic events for an approved link at once and asks about the rest", as
   const rejected = app.signEvent(event(30023));
   await answerSignerPrompt(linky.registry, await linky.prompt(), "reject");
   await expect(rejected).rejects.toBeDefined();
-  expect(linky.apps()[0]?.permissions).toEqual(BASIC_SIGNER_PERMISSIONS);
+  expect(linky.apps()?.[0]?.permissions).toEqual(BASIC_SIGNER_PERMISSIONS);
 });
 
 it("answers an app on every device of the user until it logs out", async () => {
@@ -305,14 +305,18 @@ it("applies an answer to the waiting requests it covers and to no other app", as
     );
   const answerFirst = async (answer: "always" | "reject" | "disconnect") => {
     const [first] = prompts();
-    if (first) await answerSignerPrompt(registry, first, answer);
+    if (first)
+      await answerSignerPrompt(registry, first, answer, [
+        "sign_event:1",
+        "sign_event:6",
+      ]);
   };
 
-  const requests = [ask("a", 1), ask("a", 1), ask("a", 3), ask("b", 1)];
+  const requests = [ask("a", 1), ask("a", 6), ask("a", 3), ask("b", 1)];
   await answerFirst("always");
   expect(await Promise.all(requests.slice(0, 2))).toEqual(["allow", "allow"]);
   expect(await ask("a", 1)).toBe("allow");
-  expect(apps()[0]?.permissions).toEqual(["sign_event:1"]);
+  expect(apps()?.[0]?.permissions).toEqual(["sign_event:1", "sign_event:6"]);
   await answerFirst("disconnect");
   expect(await requests[2]).toBe("refuse");
   expect(await ask("a", 1)).toBe("ignore");

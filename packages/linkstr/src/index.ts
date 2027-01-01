@@ -106,8 +106,10 @@ export * from "./relayLists/RelayLists";
 export { newSignerConnectionId } from "./remoteSigner/codec";
 export * from "./remoteSigner/domain";
 export {
+  ALL_SIGNER_PERMISSIONS,
   BASIC_SIGNER_PERMISSIONS,
   isRememberableSignerPermission,
+  isSignerPermissionGranted,
   signerPermission,
 } from "./remoteSigner/policy";
 export * from "./remoteSigner/RemoteSigner";

@@ -99,6 +99,10 @@ const samples: { [K in DestinationKind]: Destination & { kind: K } } = {
   settingsContacts: { kind: "settingsContacts" },
   settingsBlocked: { kind: "settingsBlocked" },
   settingsConnectedApps: { kind: "settingsConnectedApps" },
+  settingsConnectedApp: {
+    kind: "settingsConnectedApp",
+    id: "0123456789abcdef0123456789abcdef",
+  },
   settingsReceiveMethod: { kind: "settingsReceiveMethod" },
   settingsMasterKeys: { kind: "settingsMasterKeys" },
   settingsNostrIdentity: { kind: "settingsNostrIdentity" },

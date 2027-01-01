@@ -18,13 +18,14 @@ const ownerAtom = Atom.make((get) =>
   get(externalSignerAtom) === null ? get(currentPubkeyAtom) : null,
 );
 
-/** The apps the user logged in to with this identity on any device. */
+/** The apps the user logged in to with this identity on any device; null while loading. */
 export const connectedAppsAtom = Atom.make(
-  (get): ReadonlyArray<ConnectedApp> => {
+  (get): ReadonlyArray<ConnectedApp> | null => {
     const owner = get(ownerAtom);
+    if (owner === null) return [];
     const stored = Option.getOrNull(AsyncResult.value(get(storedAppsAtom)));
-    return (stored ?? []).flatMap((row) =>
-      row.owner === owner ? [row.app] : [],
+    return (
+      stored?.flatMap((row) => (row.owner === owner ? [row.app] : [])) ?? null
     );
   },
 );
@@ -33,7 +34,7 @@ export const connectedAppOf = (
   registry: AtomRegistry.AtomRegistry,
   id: string,
 ): ConnectedApp | undefined =>
-  registry.get(connectedAppsAtom).find((app) => app.id === id);
+  registry.get(connectedAppsAtom)?.find((app) => app.id === id);
 
 /** One change at a time, so each starts from what the one before it stored. */
 const changes = Semaphore.makeUnsafe(1);
@@ -86,29 +87,44 @@ export const addConnectedApp = async (
   return true;
 };
 
-/** False when storage refused it. */
-const updateConnectedApp = (
+const changePermissions = async (
   registry: AtomRegistry.AtomRegistry,
   id: string,
-  update: (app: ConnectedApp) => ConnectedApp,
-): Promise<boolean> =>
-  changeStoredApps(registry, (repository, owner) => {
+  change: (permissions: ReadonlyArray<string>) => ReadonlyArray<string>,
+): Promise<boolean> => {
+  let changed: ConnectedApp | undefined;
+  const saved = await changeStoredApps(registry, (repository, owner) => {
     const app = connectedAppOf(registry, id);
-    return app === undefined
-      ? Effect.succeed(false)
-      : repository.update(owner, update(app));
+    if (app === undefined) return Effect.succeed(false);
+    changed = { ...app, permissions: change(app.permissions) };
+    return repository.update(owner, changed);
   });
+  if (!saved || changed === undefined) return false;
+  reportAppLog({
+    tag: "connectedApps.permissionsChanged",
+    summary: `Changed what ${changed.name ?? "an app"} may do without asking`,
+    links: { pubkey: changed.clientPubkey },
+    payload: { permissions: changed.permissions },
+  });
+  return true;
+};
 
-/** False when storage refused it. */
+/** Adds to what the app may do without asking. False when storage refused it. */
 export const allowConnectedApp = (
   registry: AtomRegistry.AtomRegistry,
   id: string,
-  permission: string,
+  permissions: ReadonlyArray<string>,
 ): Promise<boolean> =>
-  updateConnectedApp(registry, id, (app) => ({
-    ...app,
-    permissions: [...new Set([...app.permissions, permission])],
-  }));
+  changePermissions(registry, id, (before) => [
+    ...new Set([...before, ...permissions]),
+  ]);
+
+/** Replaces what the app may do without asking. False when storage refused it. */
+export const setConnectedAppPermissions = (
+  registry: AtomRegistry.AtomRegistry,
+  id: string,
+  permissions: ReadonlyArray<string>,
+): Promise<boolean> => changePermissions(registry, id, () => permissions);
 
 export type DisconnectReason = "user" | "logout" | "undelivered";
 

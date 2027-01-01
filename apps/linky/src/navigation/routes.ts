@@ -46,6 +46,7 @@ const param = {
   recurringPaymentId: id<RecurringPaymentId>(),
   onchainTransferId: id<OnchainTransferId>(),
   cashuOperationId: id<CashuOperationId>(),
+  connectedAppId: id<string>(),
   listing: {
     key: ({ author, listingId }: ListingRef) => listingKey(author, listingId),
   },
@@ -257,7 +258,13 @@ export const routes = {
   settingsConnectedApps: route(
     "/settings/connected-apps",
     {},
-    "connectedApps",
+    "connectedAppsTitle",
+    "settings",
+  ),
+  settingsConnectedApp: route(
+    "/settings/connected-apps/[id]",
+    { id: param.connectedAppId },
+    "connectedApp",
     "settings",
   ),
   settingsReceiveMethod: route(
@@ -598,6 +605,8 @@ const upKindOf = (kind: DestinationKind): DestinationKind | null => {
     case "advancedInspectorTimeline":
     case "advancedPushDebug":
       return "advancedInspector";
+    case "settingsConnectedApp":
+      return "settingsConnectedApps";
     case "mint":
     case "mintNew":
       return "mints";
