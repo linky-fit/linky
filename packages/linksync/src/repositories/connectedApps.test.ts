@@ -57,27 +57,22 @@ it("keeps what was revoked when another device allows something else before it s
   const permissions = (apps: typeof phone) =>
     runNow(apps.all).map((row) => row.app.permissions);
 
-  runNow(phone.setPermissions(owner, connection, ["post"]));
-  runNow(laptop.setPermissions(owner, connection, ["read", "post", "zap"]));
-  expect(permissions(laptop)).toEqual([["read", "post", "zap"]]);
+  runNow(phone.setPermissions(owner, "app", ["read"], false));
+  runNow(laptop.setPermissions(owner, "app", ["zap", "files"], true));
+  expect(permissions(laptop)).toEqual([["read", "post", "zap", "files"]]);
   const known = new Set(
     runNow(store.rows("meta", "setting")).map((row) => row.id),
   );
   for (const { id, key, value } of runNow(other.rows("meta", "setting")))
     if (key && value && !known.has(id))
       runNow(store.insert("meta", "setting", { id, key, value }));
-  expect(permissions(phone)).toEqual([["post", "zap"]]);
+  expect(permissions(phone)).toEqual([["post", "zap", "files"]]);
 
-  runNow(
-    phone.setPermissions(
-      owner,
-      { ...connection, permissions: ["post", "zap"] },
-      ["read"],
-    ),
-  );
-  expect(permissions(phone)).toEqual([["read"]]);
+  runNow(phone.setPermissions(owner, "app", ["zap", "files"], false));
+  runNow(phone.setPermissions(owner, "app", ["read"], true));
+  expect(permissions(phone)).toEqual([["read", "post"]]);
   runNow(phone.remove(owner, connection));
-  runNow(phone.setPermissions(owner, connection, []));
+  runNow(phone.setPermissions(owner, "app", ["read"], true));
   expect(permissions(phone)).toEqual([]);
 });
 
@@ -85,7 +80,7 @@ it("leaves nothing of a removed connection", () => {
   const { store } = linkyStore();
   const apps = makeConnectedAppsRepository(store);
   runNow(apps.add(owner, app("app", 1)));
-  runNow(apps.setPermissions(owner, app("app", 1), ["post"]));
+  runNow(apps.setPermissions(owner, "app", ["post"], true));
   runNow(apps.remove(owner, app("app", 1)));
   expect(runNow(store.rows("meta", "setting"))).toEqual([]);
 });

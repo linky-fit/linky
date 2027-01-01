@@ -33,7 +33,7 @@ The repository returns one row per id; deduplicating unsaved peers by npub is th
 `makeConnectedAppsRepository(store)` stores the Nostr apps an identity is logged in to over NIP-46 as private settings, one per connection and one per changed permission, so every device of the account can answer them with the [remote signer](../../linkstr/docs/remote-signer.md). None of it is secret. Read `all` after subscribing and select rows by `owner`, the identity's pubkey. Of a client connected twice, `all` returns the connection made last.
 
 - `add(owner, app)` stores a new connection and removes the same client's older ones. It cuts the name and url the app claims, and returns false, writing nothing, when the connection's id was used before.
-- `setPermissions(owner, app, permissions)` changes what the app may do without asking. Pass `app` as read from `all`: only the permissions that differ are written, one row each, so devices that change different permissions before they sync keep both changes. It cannot bring back a removed connection.
+- `setPermissions(owner, appId, permissions, allowed)` allows or revokes the given permissions, all or none of them. Pass only what the user changed: each permission has its own row, so devices that change different ones before they sync keep both changes. It cannot bring back a removed connection.
 - `remove(owner, app)` removes a connection and the client's older ones, but not one made later; one already gone is no error.
 
 A connection is one setting value of at most 1000 characters. `add` fails with `ShardDbError` for a longer one, for example with too many relays.

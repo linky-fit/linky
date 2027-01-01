@@ -2,7 +2,7 @@ import { createIdFromString } from "@linky-fit/domain";
 import { isPubkey, Pubkey, RelayUrl } from "@linky-fit/linkstr";
 import { Effect, Option, Schema } from "effect";
 import type { LinkyStore } from "../model/store";
-import { domainTableRepository } from "./domainRepository";
+import { domainTableRepository, encodeInsert } from "./domainRepository";
 
 const ConnectedApp = Schema.Struct({
   /** Derives the key Linky answers this app with. */
@@ -127,26 +127,28 @@ export const makeConnectedAppsRepository = (store: LinkyStore) => {
         if (added) yield* Effect.ignore(removeUpTo(owner, latest, app.id));
         return added;
       }),
-    /** Writes only the permissions that differ from the app's, as read from `all`. */
+    /** Allows or revokes the permissions together; the app's others stay as any device left them. */
     setPermissions: (
       owner: Pubkey,
-      app: ConnectedApp,
+      appId: string,
       permissions: ReadonlyArray<string>,
+      allowed: boolean,
     ) =>
-      Effect.forEach(
-        new Set([...app.permissions, ...permissions]),
-        (permission) => {
-          const allowed = permissions.includes(permission);
-          return allowed === app.permissions.includes(permission)
-            ? Effect.void
-            : table.insert({
-                id: idFor(owner, app.id, permission),
-                key: changeKeyFor(owner),
-                value: encodeChange({ appId: app.id, permission, allowed }),
-              });
-        },
-        { discard: true },
-      ),
+      Effect.gen(function* () {
+        const rows = yield* Effect.forEach(permissions, (permission) =>
+          encodeInsert("setting", {
+            id: idFor(owner, appId, permission),
+            key: changeKeyFor(owner),
+            value: encodeChange({ appId, permission, allowed }),
+          }),
+        );
+        yield* store.write(
+          "meta",
+          "setting",
+          rows.map((row) => ({ kind: "insert", row })),
+        );
+        yield* table.maybeRotate;
+      }),
     /** Removes the client's older connections too, or one of them would show up again. */
     remove: (owner: Pubkey, app: ConnectedApp) => removeUpTo(owner, app),
   };
