@@ -1700,7 +1700,6 @@ export const en = {
   connectedAppReposts: "Repost",
   connectedAppLogsInToRelays: "Log in to relays",
   connectedAppPublishesArticles: "Publish articles",
-  connectedAppDeletesPosts: "Delete your posts",
   connectedAppChangesFollows: "Change your follow list",
   connectedAppUploads: "Upload and delete files",
   connectedAppRequestsZaps: "Request zaps",

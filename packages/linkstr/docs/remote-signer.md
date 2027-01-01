@@ -87,7 +87,7 @@ Store what the user allowed for good as a list of permissions, and let `isSigner
 
 - `BASIC_SIGNER_PERMISSIONS` is the list to start a connection with. It covers what clients sign all the time: notes, reposts, reactions, comments and relay authentication.
 - `ALL_SIGNER_PERMISSIONS` is one more entry that covers everything. Add it beside the single permissions, and they hold again once you remove it.
-- The profile, relay lists and nutzap info are never covered, because one bad event redirects payments or messages. `isRememberableSignerPermission` is false for them, so offer no lasting permission.
+- The profile, relay lists, nutzap info and deletions are never covered, because one bad event redirects payments or messages, and a deletion can name any of them. `isRememberableSignerPermission` is false for them, so offer no lasting permission.
 
 Before you store a decrypt permission or `ALL_SIGNER_PERMISSIONS`, tell the user it opens all their private messages.
 

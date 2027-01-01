@@ -193,7 +193,7 @@ export class RemoteSigner extends Context.Service<RemoteSigner>()(
           if (refusal !== null) return refuse(refusal);
           const decision = yield* decide(request);
           if (decision === "ignore") return null;
-          if (decision === "refuse") return refuse("rejected by the user");
+          if (decision !== "allow") return refuse("rejected by the user");
           return yield* Effect.try(() => {
             const result = performSignerRequest(identity, request);
             return DECRYPTS.has(request.method) && carriesEcash(result)

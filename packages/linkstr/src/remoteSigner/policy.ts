@@ -17,8 +17,11 @@ export const BASIC_SIGNER_PERMISSIONS: ReadonlyArray<string> = [
   1, 6, 7, 16, 1111, 22242,
 ].map((kind) => `sign_event:${kind}`);
 
-/** Profile, relay lists and nutzap info: one bad event redirects the user's payments or messages. */
-const ASKED_EVERY_TIME: ReadonlyArray<string> = [0, 10002, 10019, 10050].map(
+/**
+ * Profile, relay lists and nutzap info: one bad event redirects the user's
+ * payments or messages. A deletion can name any of them.
+ */
+const ASKED_EVERY_TIME: ReadonlyArray<string> = [0, 5, 10002, 10019, 10050].map(
   (kind) => `sign_event:${kind}`,
 );
 

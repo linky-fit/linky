@@ -1717,7 +1717,6 @@ export const sk = {
   connectedAppReposts: "Preposielať príspevky",
   connectedAppLogsInToRelays: "Prihlasovať sa k relayom",
   connectedAppPublishesArticles: "Zverejňovať články",
-  connectedAppDeletesPosts: "Mazať vaše príspevky",
   connectedAppChangesFollows: "Meniť zoznam sledovaných",
   connectedAppUploads: "Nahrávať a mazať súbory",
   connectedAppRequestsZaps: "Žiadať o zapy",

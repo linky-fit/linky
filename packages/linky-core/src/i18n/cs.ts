@@ -1712,7 +1712,6 @@ export const cs = {
   connectedAppReposts: "Přeposílat příspěvky",
   connectedAppLogsInToRelays: "Přihlašovat se k relayím",
   connectedAppPublishesArticles: "Zveřejňovat články",
-  connectedAppDeletesPosts: "Mazat vaše příspěvky",
   connectedAppChangesFollows: "Měnit seznam sledovaných",
   connectedAppUploads: "Nahrávat a mazat soubory",
   connectedAppRequestsZaps: "Žádat o zapy",
