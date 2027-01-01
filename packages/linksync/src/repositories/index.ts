@@ -1,3 +1,5 @@
+export { makeConnectedAppsRepository } from "./connectedApps";
+export type { ConnectedApp } from "./connectedApps";
 export { makeContactReportsRepository } from "./contactReports";
 export { makeContactsRepository } from "./contacts";
 export type {

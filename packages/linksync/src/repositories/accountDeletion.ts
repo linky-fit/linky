@@ -94,6 +94,7 @@ export const deleteLinkyRows = (store: LinkyStore) =>
       (s) =>
         !s.key ||
         (!Object.hasOwn(LinkySettings, s.key) &&
+          !s.key.startsWith("connectedApp/") &&
           !s.key.startsWith("contactReport/") &&
           !s.key.startsWith("inboxCursor/")) ||
         s.key === "linkyAccountDeleted" ||
