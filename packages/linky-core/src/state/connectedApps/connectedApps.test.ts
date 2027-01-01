@@ -207,6 +207,22 @@ it("connects the app a bunker:// link is pasted into and stops answering it once
   expect(waiting).not.toHaveBeenCalled();
 });
 
+it("finishes connecting when the relays change before the app is greeted", async () => {
+  const account = makeAccount();
+  const linky = openLinky(account);
+  vi.spyOn(account.bus, "publish").mockImplementationOnce(() => {
+    linky.registry.update(
+      linkstrConfigAtom,
+      (config) => config && { ...config },
+    );
+    return Effect.never;
+  });
+  const app = await connectApp(linky);
+  expect(await app.getPublicKey()).toBe(user.pubkey);
+  expect(linky.registry.get(appConnectionRequestAtom)?.phase).toBe("connected");
+  expect(linky.apps()).toHaveLength(1);
+});
+
 it("keeps no app the user gave up on while it was being stored", async () => {
   const account = makeAccount();
   const linky = openLinky(account);
