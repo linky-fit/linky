@@ -83,8 +83,10 @@ const storeNewApp = async (
     permissions: BASIC_SIGNER_PERMISSIONS,
     connectedAtSec: nowSeconds(),
   });
-  if (isWanted()) return added ? "stored" : "notSaved";
-  if (added) await removeConnectedApp(registry, app.id, "user");
+  // Serving restarted by a relay change stores the app a second time, which adds nothing.
+  const stored = added || connectedAppOf(registry, app.id) !== undefined;
+  if (isWanted()) return stored ? "stored" : "notSaved";
+  if (stored) await removeConnectedApp(registry, app.id, "user");
   return "cancelled";
 };
 
