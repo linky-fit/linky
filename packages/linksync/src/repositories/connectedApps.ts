@@ -31,6 +31,9 @@ const keyFor = (owner: Pubkey) => PREFIX + owner;
 const idFor = (owner: Pubkey, id: string) =>
   createIdFromString<"Setting">(JSON.stringify([keyFor(owner), id]));
 
+const byAge = (a: ConnectedApp, b: ConnectedApp) =>
+  a.connectedAtSec - b.connectedAtSec || a.id.localeCompare(b.id);
+
 /** One private setting per connection of an identity. None of it is secret. */
 export const makeConnectedAppsRepository = (store: LinkyStore) => {
   const table = domainTableRepository(store, "meta", "setting");
@@ -44,29 +47,22 @@ export const makeConnectedAppsRepository = (store: LinkyStore) => {
           ? [{ owner, app: app.value }]
           : [];
       })
-      .sort(
-        (a, b) =>
-          a.app.connectedAtSec - b.app.connectedAtSec ||
-          a.app.id.localeCompare(b.app.id),
-      ),
+      .sort((a, b) => byAge(a.app, b.app)),
   );
-  const removeClient = (
-    owner: Pubkey,
-    clientPubkey: Pubkey,
-    exceptId?: string,
-  ) =>
+  const removeRow = (owner: Pubkey, id: string) =>
+    table
+      .remove(idFor(owner, id))
+      .pipe(Effect.catchTag("RowNotFound", () => Effect.void));
+  /** Spares a later connection, which another device may have made meanwhile. */
+  const removeOlder = (owner: Pubkey, app: ConnectedApp) =>
     Effect.gen(function* () {
-      for (const row of yield* stored) {
-        const { app } = row;
+      for (const row of yield* stored)
         if (
           row.owner === owner &&
-          app.clientPubkey === clientPubkey &&
-          app.id !== exceptId
+          row.app.clientPubkey === app.clientPubkey &&
+          byAge(row.app, app) < 0
         )
-          yield* table
-            .remove(idFor(owner, app.id))
-            .pipe(Effect.catchTag("RowNotFound", () => Effect.void));
-      }
+          yield* removeRow(owner, row.app.id);
     });
 
   return {
@@ -90,8 +86,7 @@ export const makeConnectedAppsRepository = (store: LinkyStore) => {
           }),
         });
         // Readers skip an older connection that could not be removed.
-        if (added)
-          yield* Effect.ignore(removeClient(owner, app.clientPubkey, app.id));
+        if (added) yield* Effect.ignore(removeOlder(owner, app));
         return added;
       }),
     /** Never brings back a connection another device removed. */
@@ -99,6 +94,6 @@ export const makeConnectedAppsRepository = (store: LinkyStore) => {
       table.update(idFor(owner, app.id), { value: encodeApp(app) }),
     /** Removes the client's older connections too, or one of them would show up again. */
     remove: (owner: Pubkey, app: ConnectedApp) =>
-      removeClient(owner, app.clientPubkey),
+      Effect.andThen(removeOlder(owner, app), removeRow(owner, app.id)),
   };
 };

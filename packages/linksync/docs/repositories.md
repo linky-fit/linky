@@ -34,7 +34,7 @@ The repository returns one row per id; deduplicating unsaved peers by npub is th
 
 - `add(owner, app)` stores a new connection and removes the same client's older ones. It cuts the name and url the app claims, and returns false, writing nothing, when the connection's id was used before.
 - `update(owner, app)` changes a connection, such as its permissions. It fails with `RowNotFound` once the connection is removed and cannot bring back one another device removed.
-- `remove(owner, app)` disconnects the client, older connections included; one already gone is no error.
+- `remove(owner, app)` removes a connection and the client's older ones, but not one made later; one already gone is no error.
 
 A connection is one setting value of at most 1000 characters. A longer one, for example with too many permissions, fails with `ShardDbError` and leaves the stored one as it was.
 
