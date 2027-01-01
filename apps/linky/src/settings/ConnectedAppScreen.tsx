@@ -101,18 +101,29 @@ function ConnectedAppDetail({ app }: { readonly app: ConnectedApp }) {
   );
 }
 
+/** What the switches show, and the one change that led there: only that is stored. */
+interface Shown {
+  readonly granted: ReadonlyArray<string>;
+  readonly permissions: ReadonlyArray<string>;
+  readonly allowed: boolean;
+}
+
 function Permissions({ app }: { readonly app: ConnectedApp }) {
   const { t } = useTranslation();
   const registry = useContext(RegistryContext);
   const { id } = app;
   const save = useCallback(
-    async (next: ReadonlyArray<string>): Promise<WriteOutcome> =>
-      (await setConnectedAppPermissions(registry, id, next))
+    async ({ permissions, allowed }: Shown): Promise<WriteOutcome> =>
+      (await setConnectedAppPermissions(registry, id, permissions, allowed))
         ? { ok: true }
         : { ok: false, error: t("connectedAppsNotSaved") },
     [id, registry, t],
   );
-  const [granted = [], setGranted] = useSyncedValue(app.permissions, save);
+  const [shown, setShown] = useSyncedValue<Shown>(
+    { granted: app.permissions, permissions: [], allowed: true },
+    save,
+  );
+  const granted = shown?.granted ?? app.permissions;
   const [confirming, setConfirming] = useState<"all" | "read" | null>(null);
   // An unnamed kind's row stays after it is switched off, so the user can switch it back.
   const [revoked, setRevoked] = useState<ReadonlyArray<string>>([]);
@@ -122,9 +133,17 @@ function Permissions({ app }: { readonly app: ConnectedApp }) {
 
   const all = granted.includes(ALL_SIGNER_PERMISSIONS);
   const allow = (permissions: ReadonlyArray<string>) =>
-    setGranted([...new Set([...granted, ...permissions])]);
+    setShown({
+      granted: [...new Set([...granted, ...permissions])],
+      permissions,
+      allowed: true,
+    });
   const revoke = (permissions: ReadonlyArray<string>) =>
-    setGranted(granted.filter((p) => !permissions.includes(p)));
+    setShown({
+      granted: granted.filter((p) => !permissions.includes(p)),
+      permissions,
+      allowed: false,
+    });
   const close = () => setConfirming(null);
   const actionRow = (action: SignerAction) => (
     <ToggleRow

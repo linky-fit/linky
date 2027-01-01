@@ -36,7 +36,7 @@ export const connectedAppOf = (
 ): ConnectedApp | undefined =>
   registry.get(connectedAppsAtom)?.find((app) => app.id === id);
 
-/** One change at a time, so each starts from what the one before it stored. */
+/** One change at a time, so the later of two quick taps is stored last. */
 const changes = Semaphore.makeUnsafe(1);
 
 /**
@@ -87,44 +87,27 @@ export const addConnectedApp = async (
   return true;
 };
 
-const changePermissions = async (
+/** Allows or revokes what the app may do without asking. False when storage refused it. */
+export const setConnectedAppPermissions = async (
   registry: AtomRegistry.AtomRegistry,
   id: string,
-  change: (permissions: ReadonlyArray<string>) => ReadonlyArray<string>,
+  permissions: ReadonlyArray<string>,
+  allowed: boolean,
 ): Promise<boolean> => {
-  let changed: ConnectedApp | undefined;
-  const saved = await changeStoredApps(registry, (repository, owner) => {
-    const app = connectedAppOf(registry, id);
-    if (app === undefined) return Effect.succeed(false);
-    changed = { ...app, permissions: change(app.permissions) };
-    return repository.setPermissions(owner, app, changed.permissions);
-  });
-  if (!saved || changed === undefined) return false;
+  const app = connectedAppOf(registry, id);
+  if (app === undefined) return false;
+  const saved = await changeStoredApps(registry, (repository, owner) =>
+    repository.setPermissions(owner, id, permissions, allowed),
+  );
+  if (!saved) return false;
   reportAppLog({
     tag: "connectedApps.permissionsChanged",
-    summary: `Changed what ${changed.name ?? "an app"} may do without asking`,
-    links: { pubkey: changed.clientPubkey },
-    payload: { permissions: changed.permissions },
+    summary: `Changed what ${app.name ?? "an app"} may do without asking`,
+    links: { pubkey: app.clientPubkey },
+    payload: { permissions, allowed },
   });
   return true;
 };
-
-/** Adds to what the app may do without asking. False when storage refused it. */
-export const allowConnectedApp = (
-  registry: AtomRegistry.AtomRegistry,
-  id: string,
-  permissions: ReadonlyArray<string>,
-): Promise<boolean> =>
-  changePermissions(registry, id, (before) => [
-    ...new Set([...before, ...permissions]),
-  ]);
-
-/** Replaces what the app may do without asking. False when storage refused it. */
-export const setConnectedAppPermissions = (
-  registry: AtomRegistry.AtomRegistry,
-  id: string,
-  permissions: ReadonlyArray<string>,
-): Promise<boolean> => changePermissions(registry, id, () => permissions);
 
 export type DisconnectReason = "user" | "logout" | "undelivered";
 

@@ -7,7 +7,11 @@ import {
 } from "@linky-fit/linkstr";
 import { Atom } from "effect/reactivity";
 import { reportAppLog } from "../../inspector/appLog";
-import { allowConnectedApp, connectedAppOf, removeConnectedApp } from "./store";
+import {
+  connectedAppOf,
+  removeConnectedApp,
+  setConnectedAppPermissions,
+} from "./store";
 
 /** Apps stop waiting for an answer after about this long. */
 const PROMPT_LIFETIME_MS = 60_000;
@@ -105,7 +109,12 @@ export const answerSignerPrompt = async (
       return true;
     case "always": {
       settlePrompts(registry, (prompt) => prompt.key === key, "allow");
-      const saved = await allowConnectedApp(registry, appId, grants);
+      const saved = await setConnectedAppPermissions(
+        registry,
+        appId,
+        grants,
+        true,
+      );
       if (saved)
         settlePrompts(
           registry,
